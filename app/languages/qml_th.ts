@@ -142,7 +142,12 @@
         <translation>ชื่อ: %1</translation>
     </message>
     <message>
-        <location filename="../gui/computermodel.cpp" line="73"/>
+        <location filename="../gui/computermodel.cpp" line="111"/>
+        <source>OS: %1</source>
+        <translation>ระบบปฏิบัติการ: %1</translation>
+    </message>
+    <message>
+        <location filename="../gui/computermodel.cpp" line="112"/>
         <source>Status: %1</source>
         <translation>สถานะ: %1</translation>
     </message>
@@ -344,6 +349,51 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>Moonlight is testing your network connection to determine if any required ports are blocked.</source>
         <translation>Moonlight กำลังทดสอบเครื่อข่ายเพื่อหาว่า port ไหนถูกบล็อคใว้บ้าง</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="45"/>
+        <source>Host PC</source>
+        <translation>เครื่องโฮสต์</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="155"/>
+        <source>Tip: Use &apos;Add PC&apos; in the top bar or press Ctrl+N to connect by IP address.</source>
+        <translation>เคล็ดลับ: กด &apos;เพิ่ม PC&apos; ที่แถบด้านบน หรือกด Ctrl+N เพื่อเชื่อมต่อด้วย IP</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="305"/>
+        <source>Checking...</source>
+        <translation>กำลังตรวจสอบ...</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="307"/>
+        <source>Unpaired</source>
+        <translation>ยังไม่ได้จับคู่</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="308"/>
+        <source>Streaming</source>
+        <translation>กำลังสตรีม</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="440"/>
+        <source>IP unavailable</source>
+        <translation>ไม่มีข้อมูล IP</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="498"/>
+        <source>Change OS Icon</source>
+        <translation>เปลี่ยนไอคอนระบบปฏิบัติการ</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="584"/>
+        <source>Select Server OS Icon</source>
+        <translation>เลือกไอคอนระบบปฏิบัติการเซิร์ฟเวอร์</translation>
+    </message>
+    <message>
+        <location filename="../gui/PcView.qml" line="593"/>
+        <source>Auto-detect</source>
+        <translation>ตรวจจับอัตโนมัติ</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="351"/>
@@ -884,6 +934,56 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location filename="../gui/SettingsView.qml" line="1352"/>
+        <source>App background</source>
+        <translation>พื้นหลังของแอป</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1360"/>
+        <source>Choose an animated Xbox theme or a custom static/animated image (.gif, .webp, .png, .jpg).</source>
+        <translation>เลือกธีม Xbox แบบเคลื่อนไหว หรือเลือกรูปภาพ/รูปเคลื่อนไหวของคุณเอง (.gif, .webp, .png, .jpg)</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1386"/>
+        <source>Xbox Dynamic Motes (Animated)</source>
+        <translation>Xbox แสงลอยเคลื่อนไหว (Animated)</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1390"/>
+        <source>Xbox Dynamic Waves (Animated)</source>
+        <translation>Xbox คลื่นแสงเคลื่อนไหว (Animated)</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1394"/>
+        <source>Default Dark</source>
+        <translation>โทนมืดมาตรฐาน</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1398"/>
+        <source>Custom Image / Animated GIF</source>
+        <translation>รูปภาพ / GIF เคลื่อนไหวกำหนดเอง</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1416"/>
+        <source>Path or file:// URL (.gif, .webp, .png, .jpg)</source>
+        <translation>ที่อยู่ไฟล์หรือ file:// URL (.gif, .webp, .png, .jpg)</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1429"/>
+        <source>Browse...</source>
+        <translation>เลือกไฟล์...</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1434"/>
+        <source>Clear</source>
+        <translation>ล้าง</translation>
+    </message>
+    <message>
+        <location filename="../gui/SettingsView.qml" line="1445"/>
+        <source>Background dimming: %1%</source>
+        <translation>ความมืดของพื้นหลัง: %1%</translation>
+    </message>
+    <message>
         <location filename="../gui/SettingsView.qml" line="1298"/>
         <source>Input Settings</source>
         <translation type="unfinished"></translation>
@@ -1247,7 +1347,27 @@
     <message>
         <location filename="../gui/main.qml" line="444"/>
         <source>Settings</source>
-        <translation type="unfinished">การตั้งค่า</translation>
+        <translation>การตั้งค่า</translation>
+    </message>
+    <message>
+        <location filename="../gui/main.qml" line="282"/>
+        <source>Back</source>
+        <translation>ย้อนกลับ</translation>
+    </message>
+    <message>
+        <location filename="../gui/main.qml" line="331"/>
+        <source>Xbox Dashboard • Game Streaming</source>
+        <translation>แดชบอร์ด Xbox • สตรีมมิ่งเกม</translation>
+    </message>
+    <message>
+        <location filename="../gui/main.qml" line="388"/>
+        <source>Add PC</source>
+        <translation>เพิ่ม PC</translation>
+    </message>
+    <message>
+        <location filename="../gui/main.qml" line="420"/>
+        <source>Update</source>
+        <translation>อัปเดต</translation>
     </message>
     <message>
         <location filename="../gui/main.qml" line="291"/>
@@ -1292,7 +1412,7 @@
     <message>
         <location filename="../gui/main.qml" line="390"/>
         <source>Help</source>
-        <translation type="unfinished">ช่วยเหลือ</translation>
+        <translation>คู่มือ</translation>
     </message>
     <message>
         <location filename="../gui/main.qml" line="451"/>

@@ -7,6 +7,9 @@
 #include <QLocale>
 #include <QReadWriteLock>
 #include <QtMath>
+#include <QImageReader>
+#include <QUrl>
+#include <QFileInfo>
 
 #include <QtDebug>
 
@@ -52,6 +55,9 @@
 #define SER_KEEPAWAKE "keepawake"
 #define SER_LANGUAGE "language"
 #define SER_RENDERER "renderer"
+#define SER_BGTYPE "bgtype"
+#define SER_BGSOURCE "bgsource"
+#define SER_BGDIM "bgdim"
 
 #define CURRENT_DEFAULT_VER 2
 
@@ -171,6 +177,10 @@ void StreamingPreferences::reload()
                                                                                                                  : UIDisplayMode::UI_MAXIMIZED)).toInt());
     language = static_cast<Language>(settings.value(SER_LANGUAGE,
                                                     static_cast<int>(Language::LANG_AUTO)).toInt());
+    backgroundType = static_cast<BackgroundType>(settings.value(SER_BGTYPE,
+                                                                static_cast<int>(BackgroundType::BG_XBOX_MOTES)).toInt());
+    backgroundSource = settings.value(SER_BGSOURCE, QString()).toString();
+    backgroundDim = qBound(0, settings.value(SER_BGDIM, 45).toInt(), 90);
 
 
     // Perform default settings updates as required based on last default version
@@ -362,6 +372,56 @@ void StreamingPreferences::save()
     settings.setValue(SER_SWAPFACEBUTTONS, swapFaceButtons);
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
+    settings.setValue(SER_BGTYPE, static_cast<int>(backgroundType));
+    settings.setValue(SER_BGSOURCE, backgroundSource);
+    settings.setValue(SER_BGDIM, backgroundDim);
+}
+
+bool StreamingPreferences::isAnimatedImageFile(const QString& source) const
+{
+    if (source.isEmpty()) {
+        return false;
+    }
+
+    QString localPath = source;
+    QUrl url(source);
+    if (url.isLocalFile()) {
+        localPath = url.toLocalFile();
+    }
+
+    if (QFileInfo::exists(localPath)) {
+        QImageReader reader(localPath);
+        if (reader.supportsAnimation()) {
+            return true;
+        }
+    }
+
+    const QString lower = localPath.toLower();
+    return lower.endsWith(".gif") ||
+           lower.endsWith(".webp") ||
+           lower.endsWith(".apng") ||
+           lower.endsWith(".mng");
+}
+
+QString StreamingPreferences::normalizeBackgroundSource(const QString& pathOrUrl) const
+{
+    const QString trimmed = pathOrUrl.trimmed();
+    if (trimmed.isEmpty()) {
+        return QString();
+    }
+
+    if (trimmed.startsWith("qrc:/") ||
+            trimmed.startsWith("http://") ||
+            trimmed.startsWith("https://")) {
+        return trimmed;
+    }
+
+    QUrl url(trimmed);
+    if (url.isValid() && url.isLocalFile()) {
+        return url.toString();
+    }
+
+    return QUrl::fromLocalFile(trimmed).toString();
 }
 
 int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444)

@@ -245,6 +245,8 @@ public:
 
     void renameHost(NvComputer* computer, QString name);
 
+    void setHostOs(NvComputer* computer, NvComputer::HostOS hostOs);
+
     void clientSideAttributeUpdated(NvComputer* computer);
 
 signals:

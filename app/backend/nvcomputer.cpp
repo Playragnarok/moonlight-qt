@@ -29,6 +29,7 @@
 #define SER_SRVCERT "srvcert"
 #define SER_CUSTOMNAME "customname"
 #define SER_NVIDIASOFTWARE "nvidiasw"
+#define SER_HOSTOS "hostos"
 
 NvComputer::NvComputer(QSettings& settings)
 {
@@ -46,6 +47,7 @@ NvComputer::NvComputer(QSettings& settings)
                                     settings.value(SER_MANUALPORT, QVariant(DEFAULT_HTTP_PORT)).toUInt());
     this->serverCert = QSslCertificate(settings.value(SER_SRVCERT).toByteArray());
     this->isNvidiaServerSoftware = settings.value(SER_NVIDIASOFTWARE).toBool();
+    this->hostOsOverride = static_cast<HostOS>(settings.value(SER_HOSTOS, static_cast<int>(OS_UNKNOWN)).toInt());
 
     int appCount = settings.beginReadArray(SER_APPLIST);
     this->appList.reserve(appCount);
@@ -70,6 +72,7 @@ NvComputer::NvComputer(QSettings& settings)
     this->isSupportedServerVersion = true;
     this->externalPort = this->remoteAddress.port();
     this->activeHttpsPort = 0;
+    this->detectedOs = detectHostOs(QString(), this->isNvidiaServerSoftware, QString(), this->name);
 }
 
 void NvComputer::setRemoteAddress(QHostAddress address)
@@ -99,6 +102,7 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps) const
     settings.setValue(SER_MANUALPORT, manualAddress.port());
     settings.setValue(SER_SRVCERT, serverCert.toPem());
     settings.setValue(SER_NVIDIASOFTWARE, isNvidiaServerSoftware);
+    settings.setValue(SER_HOSTOS, static_cast<int>(hostOsOverride));
 
     // Avoid deleting an existing applist if we couldn't get one
     if (!appList.isEmpty() && serializeApps) {
@@ -124,6 +128,7 @@ bool NvComputer::isEqualSerialized(const NvComputer &that) const
            this->manualAddress == that.manualAddress &&
            this->serverCert == that.serverCert &&
            this->isNvidiaServerSoftware == that.isNvidiaServerSoftware &&
+           this->hostOsOverride == that.hostOsOverride &&
            this->appList == that.appList;
 }
 
@@ -218,6 +223,119 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
     this->state = NvComputer::CS_ONLINE;
     this->pendingQuit = false;
     this->isSupportedServerVersion = CompatFetcher::isGfeVersionSupported(this->gfeVersion);
+    this->hostOsOverride = OS_UNKNOWN;
+    this->detectedOs = detectHostOs(serverInfo, this->isNvidiaServerSoftware, this->gpuModel, this->name);
+}
+
+NvComputer::HostOS NvComputer::effectiveHostOs() const
+{
+    return hostOsOverride != OS_UNKNOWN ? hostOsOverride : detectedOs;
+}
+
+QString NvComputer::hostOsToString(HostOS os)
+{
+    switch (os) {
+    case OS_WINDOWS:
+        return "windows";
+    case OS_MACOS:
+        return "macos";
+    case OS_LINUX:
+        return "linux";
+    default:
+        return "unknown";
+    }
+}
+
+NvComputer::HostOS NvComputer::stringToHostOs(const QString& osStr)
+{
+    const QString lower = osStr.trimmed().toLower();
+    if (lower.isEmpty()) {
+        return OS_UNKNOWN;
+    }
+
+    if (lower.contains("win")) {
+        return OS_WINDOWS;
+    }
+    if (lower.contains("mac") || lower.contains("darwin") || lower.contains("osx") || lower.contains("apple")) {
+        return OS_MACOS;
+    }
+    if (lower.contains("linux") || lower.contains("ubuntu") || lower.contains("fedora") ||
+            lower.contains("arch") || lower.contains("debian") || lower.contains("steamos") ||
+            lower.contains("steamdeck") || lower.contains("bazzite") || lower.contains("cachy") ||
+            lower.contains("manjaro") || lower.contains("nixos") || lower.contains("pop-os") ||
+            lower.contains("endeavour") || lower.contains("mint")) {
+        return OS_LINUX;
+    }
+
+    return OS_UNKNOWN;
+}
+
+NvComputer::HostOS NvComputer::detectHostOs(const QString& serverInfo,
+                                            bool isNvidiaServerSoftware,
+                                            const QString& gpuModel,
+                                            const QString& hostname)
+{
+    // 1. Check explicit OS/Platform XML tags if provided by the server (e.g. Sunshine forks / Wolf / Apollo)
+    if (!serverInfo.isEmpty()) {
+        static const char* osTags[] = {
+            "os", "OS", "ostype", "OsType", "platform", "Platform", "HostOS", "hostos"
+        };
+        for (const char* tag : osTags) {
+            QString val = NvHTTP::getXmlString(serverInfo, tag);
+            HostOS parsed = stringToHostOs(val);
+            if (parsed != OS_UNKNOWN) {
+                return parsed;
+            }
+        }
+    }
+
+    // 2. GeForce Experience / RTX Experience only runs on Windows
+    if (isNvidiaServerSoftware) {
+        return OS_WINDOWS;
+    }
+
+    // 3. Check GPU model hints
+    const QString gpuLower = gpuModel.toLower();
+    if (!gpuLower.isEmpty()) {
+        if (gpuLower.contains("apple")) {
+            return OS_MACOS;
+        }
+        if (gpuLower.contains("microsoft") || gpuLower.contains("dxgi") || gpuLower.contains("direct3d")) {
+            return OS_WINDOWS;
+        }
+        if (gpuLower.contains("mesa") || gpuLower.contains("llvmpipe") || gpuLower.contains("radv") ||
+                gpuLower.contains("anv") || gpuLower.contains("dri")) {
+            return OS_LINUX;
+        }
+    }
+
+    // 4. Fallback hostname heuristics
+    const QString hostLower = hostname.toLower();
+    if (!hostLower.isEmpty()) {
+        if (hostLower.contains("macbook") || hostLower.contains("imac") ||
+                hostLower.contains("mac-mini") || hostLower.contains("macmini") ||
+                hostLower.contains("mac-studio") || hostLower.contains("macstudio") ||
+                hostLower.contains("mac-pro") || hostLower.contains("macpro") ||
+                hostLower.contains("macos") || hostLower.contains("darwin")) {
+            return OS_MACOS;
+        }
+        if (hostLower.contains("linux") || hostLower.contains("ubuntu") ||
+                hostLower.contains("fedora") || hostLower.contains("arch") ||
+                hostLower.contains("debian") || hostLower.contains("steamos") ||
+                hostLower.contains("steamdeck") || hostLower.contains("bazzite") ||
+                hostLower.contains("cachyos") || hostLower.contains("manjaro") ||
+                hostLower.contains("nixos") || hostLower.contains("pop-os") ||
+                hostLower.contains("endeavour") || hostLower.contains("mint")) {
+            return OS_LINUX;
+        }
+        if (hostLower.startsWith("desktop-") || hostLower.startsWith("laptop-") ||
+                hostLower.startsWith("win-") || hostLower.contains("windows") ||
+                hostLower.contains("win10") || hostLower.contains("win11")) {
+            return OS_WINDOWS;
+        }
+    }
+
+    return OS_UNKNOWN;
 }
 
 bool NvComputer::wake() const
@@ -576,6 +694,9 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(isNvidiaServerSoftware);
     ASSIGN_IF_CHANGED(maxLumaPixelsHEVC);
     ASSIGN_IF_CHANGED(gpuModel);
+    if (that.detectedOs != OS_UNKNOWN) {
+        ASSIGN_IF_CHANGED(detectedOs);
+    }
     ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);
     ASSIGN_IF_CHANGED_AND_NONEMPTY(displayModes);
 

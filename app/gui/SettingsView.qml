@@ -14,6 +14,51 @@ Flickable {
 
     signal languageChanged()
 
+    property var bgFileDialog: null
+
+    function openBackgroundFileDialog() {
+        if (!bgFileDialog) {
+            var qmlQt6 = 'import QtQuick 2.9; import QtQuick.Dialogs; FileDialog { ' +
+                         'title: qsTr("Select Background Image or Animated GIF/WebP"); ' +
+                         'nameFilters: ["Images & Animated (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)", "Animated (*.gif *.webp)", "All files (*)"]; ' +
+                         '}';
+            try {
+                bgFileDialog = Qt.createQmlObject(qmlQt6, settingsPage, 'bgFileDialogQt6');
+                bgFileDialog.accepted.connect(function() {
+                    var chosen = bgFileDialog.selectedFile ? bgFileDialog.selectedFile.toString() : "";
+                    if (chosen) {
+                        StreamingPreferences.backgroundSource = StreamingPreferences.normalizeBackgroundSource(chosen);
+                        StreamingPreferences.backgroundType = StreamingPreferences.BG_CUSTOM_IMAGE;
+                        bgTypeComboBox.syncSelection();
+                    }
+                });
+            } catch (e) {
+                var qmlLabs = 'import QtQuick 2.9; import Qt.labs.platform 1.1; FileDialog { ' +
+                              'title: qsTr("Select Background Image or Animated GIF/WebP"); ' +
+                              'nameFilters: ["Images & Animated (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)", "Animated (*.gif *.webp)", "All files (*)"]; ' +
+                              '}';
+                bgFileDialog = Qt.createQmlObject(qmlLabs, settingsPage, 'bgFileDialogLabs');
+                bgFileDialog.accepted.connect(function() {
+                    var chosen = bgFileDialog.file ? bgFileDialog.file.toString() : "";
+                    if (chosen) {
+                        StreamingPreferences.backgroundSource = StreamingPreferences.normalizeBackgroundSource(chosen);
+                        StreamingPreferences.backgroundType = StreamingPreferences.BG_CUSTOM_IMAGE;
+                        bgTypeComboBox.syncSelection();
+                    }
+                });
+            }
+        }
+        bgFileDialog.open();
+    }
+
+    // Translucent dark backdrop so settings remain readable over bright custom/animated backgrounds
+    Rectangle {
+        parent: settingsPage
+        anchors.fill: parent
+        z: -1
+        color: "#8A0B0E13"
+    }
+
     boundsBehavior: Flickable.OvershootBounds
 
     contentWidth: settingsColumn1.width > settingsColumn2.width ? settingsColumn1.width : settingsColumn2.width
@@ -1304,6 +1349,122 @@ Flickable {
                     ToolTip.timeout: 5000
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Prevents the screensaver from starting or the display from going to sleep while streaming.")
+                }
+
+                Label {
+                    width: parent.width
+                    id: bgStyleTitle
+                    text: qsTr("App background")
+                    font.pointSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
+                    width: parent.width
+                    text: qsTr("Choose an animated Xbox theme or a custom static/animated image (.gif, .webp, .png, .jpg).")
+                    font.pointSize: 9
+                    wrapMode: Text.Wrap
+                }
+
+                AutoResizingComboBox {
+                    id: bgTypeComboBox
+                    textRole: "text"
+
+                    function syncSelection() {
+                        var saved_bg = StreamingPreferences.backgroundType
+                        currentIndex = 0
+                        for (var i = 0; i < bgTypeListModel.count; i++) {
+                            if (saved_bg === bgTypeListModel.get(i).val) {
+                                currentIndex = i
+                                break
+                            }
+                        }
+                        recalculateWidth()
+                    }
+
+                    Component.onCompleted: {
+                        syncSelection()
+                    }
+
+                    model: ListModel {
+                        id: bgTypeListModel
+                        ListElement {
+                            text: qsTr("Xbox Dynamic Motes (Animated)")
+                            val: StreamingPreferences.BG_XBOX_MOTES
+                        }
+                        ListElement {
+                            text: qsTr("Xbox Dynamic Waves (Animated)")
+                            val: StreamingPreferences.BG_XBOX_WAVES
+                        }
+                        ListElement {
+                            text: qsTr("Default Dark")
+                            val: StreamingPreferences.BG_DEFAULT_DARK
+                        }
+                        ListElement {
+                            text: qsTr("Custom Image / Animated GIF")
+                            val: StreamingPreferences.BG_CUSTOM_IMAGE
+                        }
+                    }
+
+                    onActivated: {
+                        StreamingPreferences.backgroundType = bgTypeListModel.get(currentIndex).val
+                    }
+                }
+
+                RowLayout {
+                    width: parent.width
+                    spacing: 8
+                    visible: StreamingPreferences.backgroundType === StreamingPreferences.BG_CUSTOM_IMAGE
+
+                    TextField {
+                        id: bgPathField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Path or file:// URL (.gif, .webp, .png, .jpg)")
+                        text: StreamingPreferences.backgroundSource
+                        selectByMouse: true
+                        onEditingFinished: {
+                            var normalized = StreamingPreferences.normalizeBackgroundSource(text)
+                            if (normalized !== StreamingPreferences.backgroundSource) {
+                                StreamingPreferences.backgroundSource = normalized
+                            }
+                        }
+                        Keys.onReturnPressed: editingFinished()
+                        Keys.onEnterPressed: editingFinished()
+                    }
+
+                    Button {
+                        text: qsTr("Browse...")
+                        onClicked: settingsPage.openBackgroundFileDialog()
+                    }
+
+                    Button {
+                        text: qsTr("Clear")
+                        visible: StreamingPreferences.backgroundSource !== ""
+                        onClicked: {
+                            StreamingPreferences.backgroundSource = ""
+                        }
+                    }
+                }
+
+                Label {
+                    width: parent.width
+                    visible: StreamingPreferences.backgroundType === StreamingPreferences.BG_CUSTOM_IMAGE
+                    text: qsTr("Background dimming: %1%").arg(StreamingPreferences.backgroundDim)
+                    font.pointSize: 11
+                    wrapMode: Text.Wrap
+                }
+
+                Slider {
+                    id: bgDimSlider
+                    width: parent.width
+                    visible: StreamingPreferences.backgroundType === StreamingPreferences.BG_CUSTOM_IMAGE
+                    from: 0
+                    to: 90
+                    stepSize: 5
+                    value: StreamingPreferences.backgroundDim
+                    onMoved: {
+                        StreamingPreferences.backgroundDim = value
+                    }
                 }
             }
         }

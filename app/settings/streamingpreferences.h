@@ -118,6 +118,15 @@ public:
     };
     Q_ENUM(CaptureSysKeysMode);
 
+    enum BackgroundType
+    {
+        BG_XBOX_MOTES,
+        BG_XBOX_WAVES,
+        BG_DEFAULT_DARK,
+        BG_CUSTOM_IMAGE
+    };
+    Q_ENUM(BackgroundType);
+
     Q_PROPERTY(int width MEMBER width NOTIFY displayModeChanged)
     Q_PROPERTY(int height MEMBER height NOTIFY displayModeChanged)
     Q_PROPERTY(int fps MEMBER fps NOTIFY displayModeChanged)
@@ -156,8 +165,13 @@ public:
     Q_PROPERTY(bool keepAwake MEMBER keepAwake NOTIFY keepAwakeChanged)
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
+    Q_PROPERTY(BackgroundType backgroundType MEMBER backgroundType NOTIFY backgroundTypeChanged)
+    Q_PROPERTY(QString backgroundSource MEMBER backgroundSource NOTIFY backgroundSourceChanged)
+    Q_PROPERTY(int backgroundDim MEMBER backgroundDim NOTIFY backgroundDimChanged)
 
     Q_INVOKABLE bool retranslate();
+    Q_INVOKABLE bool isAnimatedImageFile(const QString& source) const;
+    Q_INVOKABLE QString normalizeBackgroundSource(const QString& pathOrUrl) const;
 
     // Directly accessible members for preferences
     int width;
@@ -199,6 +213,9 @@ public:
     Language language;
     CaptureSysKeysMode captureSysKeysMode;
     RendererSelection rendererSelection;
+    BackgroundType backgroundType;
+    QString backgroundSource;
+    int backgroundDim;
 
 signals:
     void displayModeChanged();
@@ -237,6 +254,9 @@ signals:
     void keepAwakeChanged();
     void languageChanged();
     void rendererSelectionChanged();
+    void backgroundTypeChanged();
+    void backgroundSourceChanged();
+    void backgroundDimChanged();
 
 private:
     explicit StreamingPreferences(QQmlEngine *qmlEngine);

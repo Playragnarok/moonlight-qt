@@ -86,6 +86,22 @@ public:
         CS_OFFLINE
     };
 
+    enum HostOS
+    {
+        OS_UNKNOWN,
+        OS_WINDOWS,
+        OS_MACOS,
+        OS_LINUX
+    };
+
+    HostOS effectiveHostOs() const;
+    static QString hostOsToString(HostOS os);
+    static HostOS stringToHostOs(const QString& osStr);
+    static HostOS detectHostOs(const QString& serverInfo,
+                               bool isNvidiaServerSoftware,
+                               const QString& gpuModel,
+                               const QString& hostname);
+
     // Ephemeral traits
     ComputerState state;
     PairState pairState;
@@ -99,6 +115,7 @@ public:
     int serverCodecModeSupport;
     QString gpuModel;
     bool isSupportedServerVersion;
+    HostOS detectedOs;
 
     // Persisted traits
     NvAddress localAddress;
@@ -112,6 +129,7 @@ public:
     QSslCertificate serverCert;
     QVector<NvApp> appList;
     bool isNvidiaServerSoftware;
+    HostOS hostOsOverride;
     // Remember to update isEqualSerialized() when adding fields here!
 
     // Synchronization

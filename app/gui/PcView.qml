@@ -15,10 +15,49 @@ CenteredGridView {
     id: pcGrid
     focus: true
     activeFocusOnTab: true
-    topMargin: 20
-    bottomMargin: 5
-    cellWidth: 310; cellHeight: 330;
+    topMargin: 28
+    bottomMargin: 28
+    cellWidth: 326; cellHeight: 344;
     objectName: qsTr("Computers")
+
+    function osIconSource(hostOs) {
+        switch (hostOs) {
+        case "windows":
+            return "qrc:/res/os_windows.svg"
+        case "macos":
+            return "qrc:/res/os_macos.svg"
+        case "linux":
+            return "qrc:/res/os_linux.svg"
+        default:
+            return "qrc:/res/desktop_windows-48px.svg"
+        }
+    }
+
+    function osDisplayName(hostOs) {
+        switch (hostOs) {
+        case "windows":
+            return "Windows"
+        case "macos":
+            return "macOS"
+        case "linux":
+            return "Linux"
+        default:
+            return qsTr("Host PC")
+        }
+    }
+
+    function osTintColor(hostOs) {
+        switch (hostOs) {
+        case "windows":
+            return "#2200A4EF"
+        case "macos":
+            return "#20E5E7EB"
+        case "linux":
+            return "#22F59E0B"
+        default:
+            return "#1AFFFFFF"
+        }
+    }
 
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
@@ -82,89 +121,340 @@ CenteredGridView {
         return model
     }
 
-    Row {
+    // Empty state Xbox glass card
+    Rectangle {
         anchors.centerIn: parent
-        spacing: 5
         visible: pcGrid.count === 0
+        width: Math.min(parent.width - 48, 620)
+        height: emptyStateCol.implicitHeight + 48
+        radius: 18
+        color: "#BF12161C"
+        border.width: 1
+        border.color: "#28FFFFFF"
 
-        BusyIndicator {
-            id: searchSpinner
-            visible: StreamingPreferences.enableMdns
-            running: visible
-        }
+        ColumnLayout {
+            id: emptyStateCol
+            anchors.centerIn: parent
+            width: parent.width - 48
+            spacing: 14
 
-        Label {
-            height: searchSpinner.height
-            elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 12
+
+                BusyIndicator {
+                    id: searchSpinner
+                    visible: StreamingPreferences.enableMdns
+                    running: visible
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    elide: Label.ElideRight
+                    text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
+                                                          : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
+                    font.pixelSize: 18
+                    font.weight: Font.Medium
+                    color: "#F3F4F6"
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Tip: Use 'Add PC' in the top bar or press Ctrl+N to connect by IP address.")
+                font.pixelSize: 13
+                color: "#9CA3AF"
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                Layout.fillWidth: true
+            }
         }
     }
 
     model: computerModel
 
     delegate: NavigableItemDelegate {
-        width: 300; height: 320;
+        id: pcCard
+        width: 308; height: 326;
         grid: pcGrid
+        padding: 16
+
+        readonly property bool isCardActive: hovered || highlighted
 
         property alias pcContextMenu : pcContextMenuLoader.item
 
-        Image {
-            id: pcIcon
-            anchors.horizontalCenter: parent.horizontalCenter
-            source: "qrc:/res/desktop_windows-48px.svg"
-            sourceSize {
-                width: 200
-                height: 200
+        scale: isCardActive ? 1.035 : 1.0
+        Behavior on scale {
+            NumberAnimation {
+                duration: 135
+                easing.type: Easing.OutCubic
             }
         }
 
-        Image {
-            // TODO: Tooltip
-            id: stateIcon
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: !model.online ? -18 : -16
-            visible: !model.statusUnknown && (!model.online || !model.paired)
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
-            sourceSize {
-                width: !model.online ? 75 : 70
-                height: !model.online ? 75 : 70
+        // Xbox-style Acrylic Card Background with Signature Green Focus Ring
+        background: Item {
+            // Outer Xbox green glow ring when active
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -4
+                radius: 20
+                color: "transparent"
+                border.width: pcCard.isCardActive ? 4 : 0
+                border.color: "#452ECC40"
+                visible: pcCard.isCardActive
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 16
+                color: pcCard.isCardActive ? "#E61B212A" : "#C411151B"
+                border.width: pcCard.isCardActive ? 2.5 : 1
+                border.color: pcCard.isCardActive ? "#2ECC40" : "#24FFFFFF"
+
+                Behavior on color {
+                    ColorAnimation { duration: 135 }
+                }
+                Behavior on border.color {
+                    ColorAnimation { duration: 135 }
+                }
+
+                // Top highlight accent line inside card when active
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 18
+                    height: 2
+                    radius: 1
+                    color: "#2ECC40"
+                    visible: pcCard.isCardActive
+                }
             }
         }
 
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: pcIcon.horizontalCenter
-            anchors.verticalCenter: pcIcon.verticalCenter
-            anchors.verticalCenterOffset: -15
-            width: 75
-            height: 75
-            visible: model.statusUnknown
-            running: visible
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            // Top row: OS tag pill (left) + Status badge pill (right)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    id: osBadge
+                    radius: 11
+                    color: pcGrid.osTintColor(model.hostOs)
+                    border.width: 1
+                    border.color: "#22FFFFFF"
+                    implicitWidth: osBadgeLabel.implicitWidth + 18
+                    implicitHeight: 24
+
+                    Label {
+                        id: osBadgeLabel
+                        anchors.centerIn: parent
+                        text: pcGrid.osDisplayName(model.hostOs)
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                        color: "#E5E7EB"
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    id: statusPill
+                    radius: 11
+                    color: "#40000000"
+                    border.width: 1
+                    border.color: {
+                        if (model.statusUnknown) return "#33FFFFFF"
+                        if (!model.online) return "#339CA3AF"
+                        if (!model.paired) return "#55F59E0B"
+                        if (model.busy) return "#5538BDF8"
+                        return "#662ECC40"
+                    }
+                    implicitWidth: statusPillRow.implicitWidth + 16
+                    implicitHeight: 24
+
+                    RowLayout {
+                        id: statusPillRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.preferredWidth: 7
+                            Layout.preferredHeight: 7
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 3.5
+                            visible: !model.statusUnknown
+                            color: {
+                                if (!model.online) return "#6B7280"
+                                if (!model.paired) return "#F59E0B"
+                                if (model.busy) return "#38BDF8"
+                                return "#2ECC40"
+                            }
+                        }
+
+                        Label {
+                            text: {
+                                if (model.statusUnknown) return qsTr("Checking...")
+                                if (!model.online) return qsTr("Offline")
+                                if (!model.paired) return qsTr("Unpaired")
+                                if (model.busy) return qsTr("Streaming")
+                                return qsTr("Online")
+                            }
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: {
+                                if (model.statusUnknown) return "#D1D5DB"
+                                if (!model.online) return "#9CA3AF"
+                                if (!model.paired) return "#FCD34D"
+                                if (model.busy) return "#7DD3FC"
+                                return "#86EFAC"
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Center OS Icon Stage
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Rectangle {
+                    id: iconBackdrop
+                    anchors.centerIn: parent
+                    width: 148
+                    height: 148
+                    radius: 34
+                    color: pcCard.isCardActive ? "#242ECC40" : "#14FFFFFF"
+                    border.width: 1
+                    border.color: pcCard.isCardActive ? "#552ECC40" : "#1EFFFFFF"
+
+                    Behavior on color {
+                        ColorAnimation { duration: 150 }
+                    }
+
+                    Image {
+                        id: pcIcon
+                        anchors.centerIn: parent
+                        source: pcGrid.osIconSource(model.hostOs)
+                        sourceSize {
+                            width: 104
+                            height: 104
+                        }
+                        width: 104
+                        height: 104
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        opacity: model.online ? 1.0 : 0.45
+                    }
+
+                    // Corner badge for offline / unpaired state so OS icon stays visible
+                    Rectangle {
+                        id: stateBadge
+                        width: 40
+                        height: 40
+                        radius: 20
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: -4
+                        visible: !model.statusUnknown && (!model.online || !model.paired)
+                        color: "#E6161B22"
+                        border.width: 1.5
+                        border.color: !model.online ? "#EF4444" : "#F59E0B"
+
+                        Image {
+                            id: stateIcon
+                            anchors.centerIn: parent
+                            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" : "qrc:/res/baseline-lock-24px.svg"
+                            sourceSize {
+                                width: 22
+                                height: 22
+                            }
+                            width: 22
+                            height: 22
+                        }
+                    }
+
+                    BusyIndicator {
+                        id: statusUnknownSpinner
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: -2
+                        width: 36
+                        height: 36
+                        visible: model.statusUnknown
+                        running: visible
+                    }
+                }
+            }
+
+            // Bottom Info: PC Name + Currently Connected IP Address
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Label {
+                    id: pcNameText
+                    text: model.name
+                    Layout.fillWidth: true
+                    font.pixelSize: 21
+                    font.bold: true
+                    color: "#FFFFFF"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.NoWrap
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    id: ipPill
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: Math.min(parent.width, ipRow.implicitWidth + 22)
+                    implicitHeight: 28
+                    radius: 14
+                    color: model.online ? "#26107C10" : "#26FFFFFF"
+                    border.width: 1
+                    border.color: model.online ? "#552ECC40" : "#22FFFFFF"
+
+                    RowLayout {
+                        id: ipRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        Rectangle {
+                            Layout.preferredWidth: 7
+                            Layout.preferredHeight: 7
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 3.5
+                            color: model.online ? "#2ECC40" : "#6B7280"
+                        }
+
+                        Label {
+                            id: pcIpText
+                            text: model.activeAddress ? model.activeAddress : qsTr("IP unavailable")
+                            font.pixelSize: 13
+                            font.family: "monospace"
+                            font.weight: Font.Medium
+                            color: model.online ? "#D1FAE5" : "#9CA3AF"
+                            elide: Text.ElideRight
+                            Layout.maximumWidth: 230
+                        }
+                    }
+                }
+            }
         }
 
-        Label {
-            id: pcNameText
-            text: model.name
-
-            width: parent.width
-            anchors.top: pcIcon.bottom
-            anchors.bottom: parent.bottom
-            font.pointSize: 30
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-        }
-
-        // Display a tooltip with the full name if it's truncated
-        ToolTip.text: model.name
+        // Display a tooltip with the full name & IP if truncated
+        ToolTip.text: model.name + (model.activeAddress ? (" (" + model.activeAddress + ")") : "")
         ToolTip.delay: 1000
         ToolTip.timeout: 5000
-        ToolTip.visible: (hovered || highlighted) && pcNameText.truncated
+        ToolTip.visible: (hovered || highlighted) && (pcNameText.truncated || pcIpText.truncated)
 
         Loader {
             id: pcContextMenuLoader
@@ -198,7 +488,14 @@ CenteredGridView {
                         testConnectionDialog.open()
                     }
                 }
-
+                NavigableMenuItem {
+                    text: qsTr("Change OS Icon")
+                    onTriggered: {
+                        changeOsDialog.pcIndex = index
+                        changeOsDialog.currentOverride = model.hostOsOverride
+                        changeOsDialog.open()
+                    }
+                }
                 NavigableMenuItem {
                     text: qsTr("Rename PC")
                     onTriggered: {
@@ -283,6 +580,60 @@ CenteredGridView {
             deletePcDialog.pcIndex = index
             deletePcDialog.pcName = model.name
             deletePcDialog.open()
+        }
+    }
+
+    NavigableDialog {
+        id: changeOsDialog
+        property int pcIndex: -1
+        property string currentOverride: "auto"
+
+        title: qsTr("Select Server OS Icon")
+        standardButtons: Dialog.Cancel
+
+        ColumnLayout {
+            spacing: 8
+            width: 300
+
+            Repeater {
+                model: [
+                    { key: "auto", label: qsTr("Auto-detect"), icon: "qrc:/res/desktop_windows-48px.svg" },
+                    { key: "windows", label: "Windows", icon: "qrc:/res/os_windows.svg" },
+                    { key: "macos", label: "macOS", icon: "qrc:/res/os_macos.svg" },
+                    { key: "linux", label: "Linux", icon: "qrc:/res/os_linux.svg" }
+                ]
+
+                delegate: Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    highlighted: changeOsDialog.currentOverride === modelData.key
+                    onClicked: {
+                        if (changeOsDialog.pcIndex >= 0) {
+                            computerModel.setComputerOs(changeOsDialog.pcIndex, modelData.key)
+                        }
+                        changeOsDialog.close()
+                    }
+
+                    contentItem: RowLayout {
+                        spacing: 12
+                        Image {
+                            source: modelData.icon
+                            sourceSize.width: 24
+                            sourceSize.height: 24
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            fillMode: Image.PreserveAspectFit
+                        }
+                        Label {
+                            text: modelData.label
+                            font.pixelSize: 14
+                            font.weight: changeOsDialog.currentOverride === modelData.key ? Font.Bold : Font.Normal
+                            color: "#FFFFFF"
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
         }
     }
 

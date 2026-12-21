@@ -1,23 +1,83 @@
-import QtQuick 2.0
+import QtQuick 2.9
 import QtQuick.Controls 2.2
 import QtQuick.Layouts 1.3
 
 ToolButton {
+    id: control
     property string iconSource
+    property string labelText: ""
+    property bool primaryAccent: false
+
+    readonly property bool isHighlighted: control.activeFocus || control.hovered || control.down
 
     activeFocusOnTab: true
+    padding: 0
+    leftPadding: labelText !== "" ? 14 : 10
+    rightPadding: labelText !== "" ? 16 : 10
+    topPadding: 6
+    bottomPadding: 6
 
-    icon.source: iconSource
-    // Size the icon from the button's height rather than its background.
-    // Material's background spans the full button width when the content
-    // isn't square, so binding the icon to it feeds the button's width back
-    // into its own implicit width and the toolbar layout grows without bound.
-    icon.width: height / 2
-    icon.height: height / 2
+    Layout.preferredHeight: 42
+    Layout.alignment: Qt.AlignVCenter
+    implicitWidth: Math.max(42, contentRow.implicitWidth + leftPadding + rightPadding)
+    implicitHeight: 42
 
-    // This determines the size of the Material highlight. We increase it
-    // from the default because we use larger than normal icons for TV readability.
-    Layout.preferredHeight: parent.height
+    scale: control.down ? 0.97 : (isHighlighted ? 1.04 : 1.0)
+    Behavior on scale {
+        NumberAnimation {
+            duration: 120
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    background: Rectangle {
+        radius: height / 2
+        color: {
+            if (control.down) {
+                return control.primaryAccent ? "#1E8E3E" : "#E628303B"
+            }
+            if (control.isHighlighted) {
+                return control.primaryAccent ? "#E6168A16" : "#DC202630"
+            }
+            return control.primaryAccent ? "#CC107C10" : "#AA14181F"
+        }
+        border.width: control.isHighlighted ? 2 : 1
+        border.color: control.isHighlighted ? "#2ECC40" : (control.primaryAccent ? "#552ECC40" : "#28FFFFFF")
+
+        Behavior on border.color {
+            ColorAnimation { duration: 120 }
+        }
+        Behavior on color {
+            ColorAnimation { duration: 120 }
+        }
+    }
+
+    contentItem: RowLayout {
+        id: contentRow
+        spacing: control.labelText !== "" ? 8 : 0
+
+        Image {
+            id: btnIcon
+            source: control.iconSource
+            sourceSize.width: 20
+            sourceSize.height: 20
+            Layout.preferredWidth: 20
+            Layout.preferredHeight: 20
+            Layout.alignment: Qt.AlignVCenter
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            visible: control.iconSource !== ""
+        }
+
+        Label {
+            text: control.labelText
+            visible: control.labelText !== ""
+            color: "#F9FAFB"
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            Layout.alignment: Qt.AlignVCenter
+        }
+    }
 
     Keys.onReturnPressed: {
         clicked()

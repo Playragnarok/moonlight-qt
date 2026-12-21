@@ -43,8 +43,54 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
         return computer->state == NvComputer::CS_UNKNOWN;
     case ServerSupportedRole:
         return computer->isSupportedServerVersion;
+    case ActiveAddressRole: {
+        auto formatAddr = [](const NvAddress& addr) -> QString {
+            if (addr.isNull()) {
+                return QString();
+            }
+            return addr.port() != DEFAULT_HTTP_PORT ? addr.toString() : addr.address();
+        };
+
+        if (computer->state == NvComputer::CS_ONLINE && !computer->activeAddress.isNull()) {
+            return formatAddr(computer->activeAddress);
+        }
+
+        const NvAddress fallbacks[] = {
+            computer->localAddress,
+            computer->manualAddress,
+            computer->remoteAddress,
+            computer->ipv6Address
+        };
+        for (const NvAddress& addr : fallbacks) {
+            QString formatted = formatAddr(addr);
+            if (!formatted.isEmpty()) {
+                return formatted;
+            }
+        }
+        return QString();
+    }
+    case HostOsRole:
+        return NvComputer::hostOsToString(computer->effectiveHostOs());
+    case HostOsOverrideRole:
+        return computer->hostOsOverride == NvComputer::OS_UNKNOWN ? QStringLiteral("auto")
+                                                                  : NvComputer::hostOsToString(computer->hostOsOverride);
     case DetailsRole: {
-        QString state, pairState;
+        QString state, pairState, osLabel;
+
+        switch (computer->effectiveHostOs()) {
+        case NvComputer::OS_WINDOWS:
+            osLabel = "Windows";
+            break;
+        case NvComputer::OS_MACOS:
+            osLabel = "macOS";
+            break;
+        case NvComputer::OS_LINUX:
+            osLabel = "Linux";
+            break;
+        default:
+            osLabel = tr("Unknown");
+            break;
+        }
 
         switch (computer->state) {
         case NvComputer::CS_ONLINE:
@@ -71,6 +117,7 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
         }
 
         return tr("Name: %1").arg(computer->name) + '\n' +
+               tr("OS: %1").arg(osLabel) + '\n' +
                tr("Status: %1").arg(state) + '\n' +
                tr("Active Address: %1").arg(computer->activeAddress.toString()) + '\n' +
                tr("UUID: %1").arg(computer->uuid) + '\n' +
@@ -111,6 +158,9 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[StatusUnknownRole] = "statusUnknown";
     names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
+    names[ActiveAddressRole] = "activeAddress";
+    names[HostOsRole] = "hostOs";
+    names[HostOsOverrideRole] = "hostOsOverride";
 
     return names;
 }
@@ -178,6 +228,16 @@ void ComputerModel::renameComputer(int computerIndex, QString name)
     Q_ASSERT(computerIndex >= 0 && computerIndex < m_Computers.count());
 
     m_ComputerManager->renameHost(m_Computers[computerIndex], name);
+}
+
+void ComputerModel::setComputerOs(int computerIndex, QString osName)
+{
+    Q_ASSERT(computerIndex >= 0 && computerIndex < m_Computers.count());
+
+    NvComputer::HostOS os = osName.trimmed().toLower() == "auto"
+            ? NvComputer::OS_UNKNOWN
+            : NvComputer::stringToHostOs(osName);
+    m_ComputerManager->setHostOs(m_Computers[computerIndex], os);
 }
 
 QString ComputerModel::generatePinString()

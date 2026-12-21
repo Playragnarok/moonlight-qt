@@ -566,6 +566,18 @@ void ComputerManager::renameHost(NvComputer* computer, QString name)
     handleComputerStateChanged(computer);
 }
 
+void ComputerManager::setHostOs(NvComputer* computer, NvComputer::HostOS hostOs)
+{
+    {
+        QWriteLocker lock(&computer->lock);
+
+        computer->hostOsOverride = hostOs;
+    }
+
+    // Notify the UI of the state change
+    handleComputerStateChanged(computer);
+}
+
 void ComputerManager::clientSideAttributeUpdated(NvComputer* computer)
 {
     // Notify the UI of the state change
