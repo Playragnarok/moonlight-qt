@@ -5,9 +5,13 @@ permissions:
 
 on:
   push:
+    branches-ignore:
+      - evo
   pull_request:
     branches:
       - master
+      - evo
+  workflow_dispatch:
 
 concurrency:
   group: build-${{ github.ref }}
