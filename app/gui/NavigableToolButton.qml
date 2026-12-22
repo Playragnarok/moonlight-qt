@@ -7,6 +7,7 @@ ToolButton {
     property string iconSource
     property string labelText: ""
     property bool primaryAccent: false
+    property bool blueAccent: false
 
     readonly property bool isHighlighted: control.activeFocus || control.hovered || control.down
 
@@ -34,15 +35,24 @@ ToolButton {
         radius: height / 2
         color: {
             if (control.down) {
+                if (control.blueAccent) return "#1E40AF"
                 return control.primaryAccent ? "#1E8E3E" : "#E628303B"
             }
             if (control.isHighlighted) {
+                if (control.blueAccent) return "#E62563EB"
                 return control.primaryAccent ? "#E6168A16" : "#DC202630"
             }
+            if (control.blueAccent) return "#CC1D4ED8"
             return control.primaryAccent ? "#CC107C10" : "#AA14181F"
         }
         border.width: control.isHighlighted ? 2 : 1
-        border.color: control.isHighlighted ? "#2ECC40" : (control.primaryAccent ? "#552ECC40" : "#28FFFFFF")
+        border.color: {
+            if (control.isHighlighted) {
+                return control.blueAccent ? "#60A5FA" : "#2ECC40"
+            }
+            if (control.blueAccent) return "#6660A5FA"
+            return control.primaryAccent ? "#552ECC40" : "#28FFFFFF"
+        }
 
         Behavior on border.color {
             ColorAnimation { duration: 120 }

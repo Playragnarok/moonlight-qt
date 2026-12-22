@@ -241,8 +241,70 @@ QString NvComputer::hostOsToString(HostOS os)
         return "macos";
     case OS_LINUX:
         return "linux";
+    case OS_LINUX_UBUNTU:
+        return "ubuntu";
+    case OS_LINUX_FEDORA:
+        return "fedora";
+    case OS_LINUX_DEBIAN:
+        return "debian";
+    case OS_LINUX_ARCH:
+        return "arch";
+    case OS_LINUX_STEAMOS:
+        return "steamos";
+    case OS_LINUX_BAZZITE:
+        return "bazzite";
+    case OS_LINUX_MANJARO:
+        return "manjaro";
+    case OS_LINUX_MINT:
+        return "mint";
+    case OS_LINUX_POPOS:
+        return "popos";
+    case OS_LINUX_NIXOS:
+        return "nixos";
+    case OS_LINUX_OPENSUSE:
+        return "opensuse";
+    case OS_LINUX_CACHYOS:
+        return "cachyos";
     default:
         return "unknown";
+    }
+}
+
+QString NvComputer::hostOsDisplayName(HostOS os)
+{
+    switch (os) {
+    case OS_WINDOWS:
+        return "Windows";
+    case OS_MACOS:
+        return "macOS";
+    case OS_LINUX:
+        return "Linux";
+    case OS_LINUX_UBUNTU:
+        return "Ubuntu";
+    case OS_LINUX_FEDORA:
+        return "Fedora";
+    case OS_LINUX_DEBIAN:
+        return "Debian";
+    case OS_LINUX_ARCH:
+        return "Arch Linux";
+    case OS_LINUX_STEAMOS:
+        return "SteamOS";
+    case OS_LINUX_BAZZITE:
+        return "Bazzite";
+    case OS_LINUX_MANJARO:
+        return "Manjaro";
+    case OS_LINUX_MINT:
+        return "Linux Mint";
+    case OS_LINUX_POPOS:
+        return "Pop!_OS";
+    case OS_LINUX_NIXOS:
+        return "NixOS";
+    case OS_LINUX_OPENSUSE:
+        return "openSUSE";
+    case OS_LINUX_CACHYOS:
+        return "CachyOS";
+    default:
+        return "Unknown";
     }
 }
 
@@ -253,18 +315,73 @@ NvComputer::HostOS NvComputer::stringToHostOs(const QString& osStr)
         return OS_UNKNOWN;
     }
 
-    if (lower.contains("win")) {
-        return OS_WINDOWS;
+    auto hasToken = [&lower](const QString& token) -> bool {
+        int idx = 0;
+        while ((idx = lower.indexOf(token, idx)) != -1) {
+            const bool leftOk = (idx == 0) || !lower[idx - 1].isLetterOrNumber();
+            const int end = idx + token.length();
+            const bool rightOk = (end == lower.length()) || !lower[end].isLetterOrNumber();
+            if (leftOk && rightOk) {
+                return true;
+            }
+            idx = end;
+        }
+        return false;
+    };
+
+    // Specific Linux distros first (most specific matches before generic "linux")
+    if (lower.contains("steamos") || lower.contains("steamdeck") || lower.contains("steam-deck") ||
+            lower.contains("steam deck") || lower.contains("holoiso") || lower.contains("chimera")) {
+        return OS_LINUX_STEAMOS;
     }
-    if (lower.contains("mac") || lower.contains("darwin") || lower.contains("osx") || lower.contains("apple")) {
+    if (lower.contains("bazzite")) {
+        return OS_LINUX_BAZZITE;
+    }
+    if (lower.contains("cachy")) {
+        return OS_LINUX_CACHYOS;
+    }
+    if (lower.contains("pop-os") || lower.contains("pop_os") || lower.contains("popos") || lower.contains("pop!")) {
+        return OS_LINUX_POPOS;
+    }
+    if (lower.contains("ubuntu") || lower.contains("kubuntu") || lower.contains("xubuntu") ||
+            lower.contains("lubuntu") || lower.contains("zorin")) {
+        return OS_LINUX_UBUNTU;
+    }
+    if (lower.contains("fedora") || lower.contains("nobara")) {
+        return OS_LINUX_FEDORA;
+    }
+    if (lower.contains("manjaro")) {
+        return OS_LINUX_MANJARO;
+    }
+    if (lower.contains("linuxmint") || hasToken("mint")) {
+        return OS_LINUX_MINT;
+    }
+    if (lower.contains("nixos") || lower.contains("nix-os") || hasToken("nix")) {
+        return OS_LINUX_NIXOS;
+    }
+    if (lower.contains("opensuse") || lower.contains("open-suse") || lower.contains("tumbleweed") ||
+            hasToken("suse") || hasToken("leap")) {
+        return OS_LINUX_OPENSUSE;
+    }
+    if (lower.contains("debian") || lower.contains("raspbian") || lower.contains("proxmox") ||
+            hasToken("kali") || hasToken("pve")) {
+        return OS_LINUX_DEBIAN;
+    }
+    if (lower.contains("archlinux") || lower.contains("endeavour") || lower.contains("garuda") ||
+            lower.contains("artix") || hasToken("arch")) {
+        return OS_LINUX_ARCH;
+    }
+    if (lower.contains("linux") || hasToken("gnu")) {
+        return OS_LINUX;
+    }
+    if (lower.contains("macos") || lower.contains("darwin") || lower.contains("osx") ||
+            lower.contains("apple") || hasToken("mac")) {
         return OS_MACOS;
     }
-    if (lower.contains("linux") || lower.contains("ubuntu") || lower.contains("fedora") ||
-            lower.contains("arch") || lower.contains("debian") || lower.contains("steamos") ||
-            lower.contains("steamdeck") || lower.contains("bazzite") || lower.contains("cachy") ||
-            lower.contains("manjaro") || lower.contains("nixos") || lower.contains("pop-os") ||
-            lower.contains("endeavour") || lower.contains("mint")) {
-        return OS_LINUX;
+    if (lower.contains("windows") || lower.contains("win32") || lower.contains("win64") ||
+            lower.contains("win10") || lower.contains("win11") || lower.startsWith("win-") ||
+            hasToken("win")) {
+        return OS_WINDOWS;
     }
 
     return OS_UNKNOWN;
@@ -275,17 +392,26 @@ NvComputer::HostOS NvComputer::detectHostOs(const QString& serverInfo,
                                             const QString& gpuModel,
                                             const QString& hostname)
 {
-    // 1. Check explicit OS/Platform XML tags if provided by the server (e.g. Sunshine forks / Wolf / Apollo)
+    // 1. Check explicit OS/Platform/Distro XML tags if provided by the server (e.g. Sunshine forks / Wolf / Apollo)
     if (!serverInfo.isEmpty()) {
         static const char* osTags[] = {
+            "distro", "Distro", "os_release", "OsRelease", "osname", "OsName",
             "os", "OS", "ostype", "OsType", "platform", "Platform", "HostOS", "hostos"
         };
+        HostOS fallbackOs = OS_UNKNOWN;
         for (const char* tag : osTags) {
             QString val = NvHTTP::getXmlString(serverInfo, tag);
             HostOS parsed = stringToHostOs(val);
             if (parsed != OS_UNKNOWN) {
-                return parsed;
+                // Prefer a specific distro match over generic OS_LINUX
+                if (parsed != OS_LINUX) {
+                    return parsed;
+                }
+                fallbackOs = parsed;
             }
+        }
+        if (fallbackOs != OS_UNKNOWN) {
+            return fallbackOs;
         }
     }
 
@@ -303,34 +429,32 @@ NvComputer::HostOS NvComputer::detectHostOs(const QString& serverInfo,
         if (gpuLower.contains("microsoft") || gpuLower.contains("dxgi") || gpuLower.contains("direct3d")) {
             return OS_WINDOWS;
         }
+        // Check distro hints before falling back to generic Linux
+        HostOS gpuDistro = stringToHostOs(gpuLower);
+        if (gpuDistro != OS_UNKNOWN) {
+            return gpuDistro;
+        }
         if (gpuLower.contains("mesa") || gpuLower.contains("llvmpipe") || gpuLower.contains("radv") ||
                 gpuLower.contains("anv") || gpuLower.contains("dri")) {
             return OS_LINUX;
         }
     }
 
-    // 4. Fallback hostname heuristics
+    // 4. Fallback hostname heuristics (specific distros first)
     const QString hostLower = hostname.toLower();
     if (!hostLower.isEmpty()) {
+        HostOS hostMatch = stringToHostOs(hostLower);
+        if (hostMatch != OS_UNKNOWN) {
+            return hostMatch;
+        }
         if (hostLower.contains("macbook") || hostLower.contains("imac") ||
                 hostLower.contains("mac-mini") || hostLower.contains("macmini") ||
                 hostLower.contains("mac-studio") || hostLower.contains("macstudio") ||
-                hostLower.contains("mac-pro") || hostLower.contains("macpro") ||
-                hostLower.contains("macos") || hostLower.contains("darwin")) {
+                hostLower.contains("mac-pro") || hostLower.contains("macpro")) {
             return OS_MACOS;
         }
-        if (hostLower.contains("linux") || hostLower.contains("ubuntu") ||
-                hostLower.contains("fedora") || hostLower.contains("arch") ||
-                hostLower.contains("debian") || hostLower.contains("steamos") ||
-                hostLower.contains("steamdeck") || hostLower.contains("bazzite") ||
-                hostLower.contains("cachyos") || hostLower.contains("manjaro") ||
-                hostLower.contains("nixos") || hostLower.contains("pop-os") ||
-                hostLower.contains("endeavour") || hostLower.contains("mint")) {
-            return OS_LINUX;
-        }
         if (hostLower.startsWith("desktop-") || hostLower.startsWith("laptop-") ||
-                hostLower.startsWith("win-") || hostLower.contains("windows") ||
-                hostLower.contains("win10") || hostLower.contains("win11")) {
+                hostLower.startsWith("win-")) {
             return OS_WINDOWS;
         }
     }
@@ -694,7 +818,8 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(isNvidiaServerSoftware);
     ASSIGN_IF_CHANGED(maxLumaPixelsHEVC);
     ASSIGN_IF_CHANGED(gpuModel);
-    if (that.detectedOs != OS_UNKNOWN) {
+    if (that.detectedOs != OS_UNKNOWN &&
+            !(that.detectedOs == OS_LINUX && this->detectedOs > OS_LINUX)) {
         ASSIGN_IF_CHANGED(detectedOs);
     }
     ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);

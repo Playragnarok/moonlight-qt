@@ -21,42 +21,15 @@ CenteredGridView {
     objectName: qsTr("Computers")
 
     function osIconSource(hostOs) {
-        switch (hostOs) {
-        case "windows":
-            return "qrc:/res/os_windows.svg"
-        case "macos":
-            return "qrc:/res/os_macos.svg"
-        case "linux":
-            return "qrc:/res/os_linux.svg"
-        default:
-            return "qrc:/res/desktop_windows-48px.svg"
-        }
+        return window.osIconSource(hostOs)
     }
 
     function osDisplayName(hostOs) {
-        switch (hostOs) {
-        case "windows":
-            return "Windows"
-        case "macos":
-            return "macOS"
-        case "linux":
-            return "Linux"
-        default:
-            return qsTr("Host PC")
-        }
+        return window.osDisplayName(hostOs)
     }
 
     function osTintColor(hostOs) {
-        switch (hostOs) {
-        case "windows":
-            return "#2200A4EF"
-        case "macos":
-            return "#20E5E7EB"
-        case "linux":
-            return "#22F59E0B"
-        default:
-            return "#1AFFFFFF"
-        }
+        return window.osTintColor(hostOs)
     }
 
     Component.onCompleted: {
@@ -246,20 +219,35 @@ CenteredGridView {
 
                 Rectangle {
                     id: osBadge
-                    radius: 11
+                    radius: 12
                     color: pcGrid.osTintColor(model.hostOs)
                     border.width: 1
-                    border.color: "#22FFFFFF"
-                    implicitWidth: osBadgeLabel.implicitWidth + 18
+                    border.color: "#2EFFFFFF"
+                    implicitWidth: osBadgeRow.implicitWidth + 16
                     implicitHeight: 24
 
-                    Label {
-                        id: osBadgeLabel
+                    RowLayout {
+                        id: osBadgeRow
                         anchors.centerIn: parent
-                        text: pcGrid.osDisplayName(model.hostOs)
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        color: "#E5E7EB"
+                        spacing: 5
+
+                        Image {
+                            source: pcGrid.osIconSource(model.hostOs)
+                            sourceSize.width: 14
+                            sourceSize.height: 14
+                            Layout.preferredWidth: 14
+                            Layout.preferredHeight: 14
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+
+                        Label {
+                            id: osBadgeLabel
+                            text: pcGrid.osDisplayName(model.hostOs)
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: "#F3F4F6"
+                        }
                     }
                 }
 
@@ -588,48 +576,138 @@ CenteredGridView {
         property int pcIndex: -1
         property string currentOverride: "auto"
 
-        title: qsTr("Select Server OS Icon")
+        title: ""
+        width: Math.min(parent ? parent.width - 48 : 540, 560)
+        padding: 20
         standardButtons: Dialog.Cancel
 
+        background: Rectangle {
+            radius: 18
+            color: "#F211161D"
+            border.width: 1
+            border.color: "#33FFFFFF"
+        }
+
         ColumnLayout {
-            spacing: 8
-            width: 300
+            width: parent.width
+            spacing: 14
 
-            Repeater {
-                model: [
-                    { key: "auto", label: qsTr("Auto-detect"), icon: "qrc:/res/desktop_windows-48px.svg" },
-                    { key: "windows", label: "Windows", icon: "qrc:/res/os_windows.svg" },
-                    { key: "macos", label: "macOS", icon: "qrc:/res/os_macos.svg" },
-                    { key: "linux", label: "Linux", icon: "qrc:/res/os_linux.svg" }
-                ]
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
 
-                delegate: Button {
+                Label {
+                    text: qsTr("Select Server OS / Distro Icon")
+                    font.pixelSize: 18
+                    font.bold: true
+                    color: "#FFFFFF"
+                }
+
+                Label {
+                    text: qsTr("Choose Auto-detect or pick a specific operating system or Linux distribution.")
+                    font.pixelSize: 12
+                    color: "#9CA3AF"
+                    wrapMode: Text.Wrap
                     Layout.fillWidth: true
-                    implicitHeight: 44
-                    highlighted: changeOsDialog.currentOverride === modelData.key
-                    onClicked: {
-                        if (changeOsDialog.pcIndex >= 0) {
-                            computerModel.setComputerOs(changeOsDialog.pcIndex, modelData.key)
-                        }
-                        changeOsDialog.close()
-                    }
+                }
+            }
 
-                    contentItem: RowLayout {
-                        spacing: 12
-                        Image {
-                            source: modelData.icon
-                            sourceSize.width: 24
-                            sourceSize.height: 24
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
-                            fillMode: Image.PreserveAspectFit
-                        }
-                        Label {
-                            text: modelData.label
-                            font.pixelSize: 14
-                            font.weight: changeOsDialog.currentOverride === modelData.key ? Font.Bold : Font.Normal
-                            color: "#FFFFFF"
+            Flickable {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(osGridFlow.implicitHeight + 8, 360)
+                contentWidth: width
+                contentHeight: osGridFlow.implicitHeight + 8
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+
+                ScrollBar.vertical: ScrollBar {}
+
+                GridLayout {
+                    id: osGridFlow
+                    width: parent.width - 8
+                    columns: 3
+                    columnSpacing: 10
+                    rowSpacing: 10
+
+                    Repeater {
+                        model: [
+                            { key: "auto",     label: qsTr("Auto-detect"), icon: "qrc:/res/desktop_windows-48px.svg", tint: "#26FFFFFF" },
+                            { key: "windows",  label: "Windows",           icon: "qrc:/res/os_windows.svg",           tint: "#2600A4EF" },
+                            { key: "macos",    label: "macOS",             icon: "qrc:/res/os_macos.svg",             tint: "#26E5E7EB" },
+                            { key: "linux",    label: "Linux",             icon: "qrc:/res/os_linux.svg",             tint: "#26F59E0B" },
+                            { key: "ubuntu",   label: "Ubuntu",            icon: "qrc:/res/os_ubuntu.svg",            tint: "#26E95420" },
+                            { key: "fedora",   label: "Fedora",            icon: "qrc:/res/os_fedora.svg",            tint: "#2651A2DA" },
+                            { key: "debian",   label: "Debian",            icon: "qrc:/res/os_debian.svg",            tint: "#26D70A53" },
+                            { key: "arch",     label: "Arch Linux",        icon: "qrc:/res/os_arch.svg",              tint: "#261793D1" },
+                            { key: "steamos",  label: "SteamOS",           icon: "qrc:/res/os_steamos.svg",           tint: "#261A9FFF" },
+                            { key: "bazzite",  label: "Bazzite",           icon: "qrc:/res/os_bazzite.svg",           tint: "#268B5CF6" },
+                            { key: "manjaro",  label: "Manjaro",           icon: "qrc:/res/os_manjaro.svg",           tint: "#2635BF5C" },
+                            { key: "mint",     label: "Linux Mint",        icon: "qrc:/res/os_mint.svg",              tint: "#2687CF3E" },
+                            { key: "popos",    label: "Pop!_OS",           icon: "qrc:/res/os_popos.svg",             tint: "#2648B9C7" },
+                            { key: "nixos",    label: "NixOS",             icon: "qrc:/res/os_nixos.svg",             tint: "#265277C3" },
+                            { key: "opensuse", label: "openSUSE",          icon: "qrc:/res/os_opensuse.svg",          tint: "#2673BA25" },
+                            { key: "cachyos",  label: "CachyOS",           icon: "qrc:/res/os_cachyos.svg",           tint: "#2600D4A8" }
+                        ]
+
+                        delegate: AbstractButton {
+                            id: osChoiceBtn
                             Layout.fillWidth: true
+                            implicitHeight: 54
+                            hoverEnabled: true
+
+                            readonly property bool isSelected: changeOsDialog.currentOverride === modelData.key
+
+                            onClicked: {
+                                if (changeOsDialog.pcIndex >= 0) {
+                                    computerModel.setComputerOs(changeOsDialog.pcIndex, modelData.key)
+                                }
+                                changeOsDialog.close()
+                            }
+
+                            background: Rectangle {
+                                radius: 12
+                                color: osChoiceBtn.isSelected
+                                       ? "#332ECC40"
+                                       : (osChoiceBtn.hovered || osChoiceBtn.activeFocus ? "#24FFFFFF" : "#14FFFFFF")
+                                border.width: osChoiceBtn.isSelected ? 2 : 1
+                                border.color: osChoiceBtn.isSelected
+                                              ? "#2ECC40"
+                                              : (osChoiceBtn.hovered || osChoiceBtn.activeFocus ? "#55FFFFFF" : "#1FFFFFFF")
+                            }
+
+                            contentItem: RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                spacing: 10
+
+                                Rectangle {
+                                    Layout.preferredWidth: 32
+                                    Layout.preferredHeight: 32
+                                    radius: 9
+                                    color: modelData.tint
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        source: modelData.icon
+                                        sourceSize.width: 22
+                                        sourceSize.height: 22
+                                        width: 22
+                                        height: 22
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true
+                                    }
+                                }
+
+                                Label {
+                                    text: modelData.label
+                                    font.pixelSize: 13
+                                    font.weight: osChoiceBtn.isSelected ? Font.Bold : Font.Medium
+                                    color: "#FFFFFF"
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
                         }
                     }
                 }

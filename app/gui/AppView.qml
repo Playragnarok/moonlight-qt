@@ -122,56 +122,290 @@ CenteredGridView {
             anchors.fill: appIcon
 
             sourceComponent: Item {
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
-
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? -47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : -60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
-
-                    icon.source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
-
-                    onClicked: {
-                        launchOrResumeSelectedApp(true)
+                // Clear glass frame over box art with bottom scrim only so the center logo stays unobstructed
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 10
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#1F0B1018" }
+                        GradientStop { position: 0.56; color: "#0D0B1018" }
+                        GradientStop { position: 0.78; color: "#99090D14" }
+                        GradientStop { position: 1.0; color: "#E6080C12" }
                     }
+                    border.width: 1
+                    border.color: "#44FFFFFF"
 
-                    ToolTip.text: qsTr("Resume Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
-
-                    Material.background: "#D0808080"
+                    // Subtle top specular glass rim
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        height: 1
+                        color: "#44FFFFFF"
+                    }
                 }
 
-                RoundButton {
-                    // Don't steal focus from the toolbar buttons
-                    focusPolicy: Qt.NoFocus
+                // Floating Liquid Glass "Running" status pill at top
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.topMargin: 8
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: runningPillRow.implicitWidth + 16
+                    height: 20
+                    radius: 10
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#52FFFFFF" }
+                        GradientStop { position: 1.0; color: "#3316A34A" }
+                    }
+                    border.width: 1
+                    border.color: "#6686EFAC"
 
-                    anchors.horizontalCenterOffset: appIcon.isPlaceholder ? 47 : 0
-                    anchors.verticalCenterOffset: appIcon.isPlaceholder ? -75 : 60
-                    anchors.centerIn: parent
-                    implicitWidth: 85
-                    implicitHeight: 85
+                    Row {
+                        id: runningPillRow
+                        anchors.centerIn: parent
+                        spacing: 5
 
-                    icon.source: "qrc:/res/stop_FILL1_wght700_GRAD200_opsz48.svg"
-                    icon.width: 75
-                    icon.height: 75
+                        Rectangle {
+                            width: 6
+                            height: 6
+                            radius: 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: "#4ADE80"
+                        }
 
-                    onClicked: {
-                        doQuitGame()
+                        Label {
+                            text: qsTr("Running")
+                            font.pixelSize: 10
+                            font.bold: true
+                            color: "#FFFFFF"
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+
+                // Apple Liquid Glass Bottom Action Row (single line, flush to bottom edge)
+                Row {
+                    id: runningActionRow
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 6
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+
+                    // 1) RESUME — Luminous Emerald Liquid Glass Capsule
+                    AbstractButton {
+                        id: resumeGlassBtn
+                        focusPolicy: Qt.NoFocus
+                        hoverEnabled: true
+                        width: 90
+                        height: 32
+                        padding: 0
+
+                        scale: pressed ? 0.95 : (hovered ? 1.04 : 1.0)
+                        Behavior on scale {
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        }
+
+                        onClicked: {
+                            launchOrResumeSelectedApp(true)
+                        }
+
+                        ToolTip.text: qsTr("Resume Game")
+                        ToolTip.delay: 800
+                        ToolTip.timeout: 3000
+                        ToolTip.visible: hovered
+
+                        background: Item {
+                            // Ambient emerald glow halo
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                radius: 19
+                                color: "transparent"
+                                border.width: resumeGlassBtn.hovered ? 3 : 1.5
+                                border.color: resumeGlassBtn.hovered ? "#484ADE80" : "#1E4ADE80"
+                                Behavior on border.color { ColorAnimation { duration: 150 } }
+                            }
+
+                            // Frosted crystal capsule body
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 16
+                                clip: true
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: resumeGlassBtn.hovered ? "#D84ADE80" : "#B822C55E" }
+                                    GradientStop { position: 0.52; color: resumeGlassBtn.hovered ? "#E016A34A" : "#CC16A34A" }
+                                    GradientStop { position: 1.0; color: resumeGlassBtn.hovered ? "#EB15803D" : "#D914532D" }
+                                }
+                                border.width: 1
+                                border.color: resumeGlassBtn.hovered ? "#D9FFFFFF" : "#99BBF7D0"
+
+                                // Liquid Glass curved specular highlight (top half sheen)
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: 1.5
+                                    height: parent.height * 0.45
+                                    radius: 14
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: "#70FFFFFF" }
+                                        GradientStop { position: 1.0; color: "#00FFFFFF" }
+                                    }
+                                }
+
+                                // Crisp bottom caustic reflection hairline
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    anchors.bottomMargin: 1
+                                    height: 1
+                                    color: "#44BBF7D0"
+                                }
+                            }
+                        }
+
+                        contentItem: Item {
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Image {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    source: "qrc:/res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg"
+                                    sourceSize.width: 14
+                                    sourceSize.height: 14
+                                    width: 14
+                                    height: 14
+                                    fillMode: Image.PreserveAspectFit
+                                }
+
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("Resume")
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#FFFFFF"
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    width: Math.min(implicitWidth, resumeGlassBtn.width - 28)
+                                }
+                            }
+                        }
                     }
 
-                    ToolTip.text: qsTr("Quit Game")
-                    ToolTip.delay: 1000
-                    ToolTip.timeout: 3000
-                    ToolTip.visible: hovered
+                    // 2) QUIT — Smoked Ruby Liquid Glass Capsule
+                    AbstractButton {
+                        id: quitGlassBtn
+                        focusPolicy: Qt.NoFocus
+                        hoverEnabled: true
+                        width: 90
+                        height: 32
+                        padding: 0
 
-                    Material.background: "#D0808080"
+                        scale: pressed ? 0.95 : (hovered ? 1.04 : 1.0)
+                        Behavior on scale {
+                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                        }
+
+                        onClicked: {
+                            doQuitGame()
+                        }
+
+                        ToolTip.text: qsTr("Quit Game")
+                        ToolTip.delay: 800
+                        ToolTip.timeout: 3000
+                        ToolTip.visible: hovered
+
+                        background: Item {
+                            // Subtle ruby ambient halo on hover
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                radius: 19
+                                color: "transparent"
+                                border.width: quitGlassBtn.hovered ? 3 : 0
+                                border.color: "#40F87171"
+                                visible: quitGlassBtn.hovered
+                            }
+
+                            // Frosted smoked crystal capsule body
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 16
+                                clip: true
+                                gradient: Gradient {
+                                    GradientStop { position: 0.0; color: quitGlassBtn.hovered ? "#D8F87171" : "#66FFFFFF" }
+                                    GradientStop { position: 0.45; color: quitGlassBtn.hovered ? "#DCDC2626" : "#9928181B" }
+                                    GradientStop { position: 1.0; color: quitGlassBtn.hovered ? "#EB991B1B" : "#CC1D1114" }
+                                }
+                                border.width: 1
+                                border.color: quitGlassBtn.hovered ? "#CCFCA5A5" : "#66FFFFFF"
+
+                                // Liquid Glass curved specular highlight (top half sheen)
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: 1.5
+                                    height: parent.height * 0.45
+                                    radius: 14
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: quitGlassBtn.hovered ? "#66FFFFFF" : "#44FFFFFF" }
+                                        GradientStop { position: 1.0; color: "#00FFFFFF" }
+                                    }
+                                }
+
+                                // Crisp bottom glass reflection hairline
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    anchors.bottomMargin: 1
+                                    height: 1
+                                    color: quitGlassBtn.hovered ? "#55FCA5A5" : "#2EFFFFFF"
+                                }
+                            }
+                        }
+
+                        contentItem: Item {
+                            Row {
+                                anchors.centerIn: parent
+                                spacing: 5
+
+                                Image {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    source: "qrc:/res/stop_FILL1_wght700_GRAD200_opsz48.svg"
+                                    sourceSize.width: 14
+                                    sourceSize.height: 14
+                                    width: 14
+                                    height: 14
+                                    fillMode: Image.PreserveAspectFit
+                                }
+
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("Quit")
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                    color: "#FFFFFF"
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    width: Math.min(implicitWidth, quitGlassBtn.width - 28)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -184,11 +418,12 @@ CenteredGridView {
             // in the time in which the text loads for each game.
 
             width: appIcon.width
-            height: model.running ? 175 : appIcon.height
+            height: model.running ? (appIcon.height - 76) : appIcon.height
 
             anchors.left: appIcon.left
             anchors.right: appIcon.right
             anchors.bottom: appIcon.bottom
+            anchors.bottomMargin: model.running ? 44 : 0
 
             sourceComponent: Label {
                 id: appNameText

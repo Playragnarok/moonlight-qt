@@ -76,21 +76,10 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
                                                                   : NvComputer::hostOsToString(computer->hostOsOverride);
     case DetailsRole: {
         QString state, pairState, osLabel;
-
-        switch (computer->effectiveHostOs()) {
-        case NvComputer::OS_WINDOWS:
-            osLabel = "Windows";
-            break;
-        case NvComputer::OS_MACOS:
-            osLabel = "macOS";
-            break;
-        case NvComputer::OS_LINUX:
-            osLabel = "Linux";
-            break;
-        default:
-            osLabel = tr("Unknown");
-            break;
-        }
+        const NvComputer::HostOS effectiveOs = computer->effectiveHostOs();
+        osLabel = effectiveOs == NvComputer::OS_UNKNOWN
+                ? tr("Unknown")
+                : NvComputer::hostOsDisplayName(effectiveOs);
 
         switch (computer->state) {
         case NvComputer::CS_ONLINE:

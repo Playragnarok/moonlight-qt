@@ -20,8 +20,10 @@
 #include <QSharedPointer>
 #include <QWeakPointer>
 #include <QVector>
+#include <atomic>
 
 class ComputerManager;
+class NetworkScanThread;
 
 class DelayedFlushThread : public QThread
 {
@@ -213,11 +215,13 @@ private:
 class ComputerManager : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool isScanningNetwork READ isScanningNetwork NOTIFY scanningNetworkChanged)
 
     friend class DeferredHostDeletionTask;
     friend class PendingAddTask;
     friend class PendingPairingTask;
     friend class DelayedFlushThread;
+    friend class NetworkScanThread;
 
 public:
     explicit ComputerManager(StreamingPreferences* prefs);
@@ -229,6 +233,12 @@ public:
     Q_INVOKABLE void stopPollingAsync();
 
     Q_INVOKABLE void addNewHostManually(QString address);
+
+    Q_INVOKABLE void startNetworkScan();
+
+    Q_INVOKABLE void stopNetworkScan();
+
+    bool isScanningNetwork() const;
 
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());
 
@@ -258,12 +268,22 @@ signals:
 
     void quitAppCompleted(QVariant error);
 
+    void scanningNetworkChanged(bool scanning);
+
+    void scanProgressChanged(int scanned, int total, QString networksLabel);
+
+    void hostDiscovered(QString name, QString address, QString hostOs, QString networkType, bool alreadyAdded);
+
+    void networkScanFinished(int foundCount);
+
 private slots:
     void handleAboutToQuit();
 
     void handleComputerStateChanged(NvComputer* computer);
 
     void handleMdnsServiceResolved(MdnsPendingComputer* computer, QVector<QHostAddress>& addresses);
+
+    void handleNetworkScanFinished(int foundCount);
 
 private:
     void saveHosts();
@@ -288,4 +308,6 @@ private:
     QMutex m_DelayedFlushMutex; // Lock ordering: Must never be acquired while holding NvComputer lock
     QWaitCondition m_DelayedFlushCondition;
     bool m_NeedsDelayedFlush;
+    QThread* m_NetworkScanThread;
+    std::atomic<bool> m_ScanningNetwork;
 };

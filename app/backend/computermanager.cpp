@@ -12,12 +12,162 @@
 #include <QSettings>
 #include <QCoreApplication>
 #include <QUrl>
+#include <QNetworkInterface>
+#include <QTcpSocket>
+#include <QElapsedTimer>
+#include <QProcess>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QEventLoop>
+#include <QTimer>
+#include <QRegularExpression>
+#include <QSet>
+#include <QFileInfo>
+#include <QStandardPaths>
+#include <QPointer>
+#include <QUuid>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 #define SER_HOSTS "hosts"
 #define SER_HOSTS_BACKUP "hostsbackup"
+
+static NvComputer::HostOS parseTailscaleOs(const QString& osStr)
+{
+    return NvComputer::stringToHostOs(osStr);
+}
+
+static QHash<QString, NvComputer::HostOS> getCachedTailscaleOsMap()
+{
+    static QMutex cacheMutex;
+    static QElapsedTimer cacheTimer;
+    static bool initialized = false;
+    static QHash<QString, NvComputer::HostOS> cachedMap;
+
+    QMutexLocker locker(&cacheMutex);
+    if (initialized && cacheTimer.elapsed() < 30000) {
+        return cachedMap;
+    }
+
+    QHash<QString, NvComputer::HostOS> freshMap;
+    QString tailscaleBin = QStandardPaths::findExecutable("tailscale");
+#ifdef Q_OS_MACOS
+    if (tailscaleBin.isEmpty() && QFileInfo::exists("/Applications/Tailscale.app/Contents/MacOS/Tailscale")) {
+        tailscaleBin = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+    }
+#endif
+    if (!tailscaleBin.isEmpty()) {
+        QProcess proc;
+        proc.start(tailscaleBin, { "status", "--json" });
+        if (proc.waitForFinished(1200) && proc.exitCode() == 0) {
+            const QJsonDocument doc = QJsonDocument::fromJson(proc.readAllStandardOutput());
+            const QJsonObject peers = doc.object().value("Peer").toObject();
+            for (auto it = peers.begin(); it != peers.end(); ++it) {
+                const QJsonObject peer = it.value().toObject();
+                const NvComputer::HostOS os = parseTailscaleOs(peer.value("OS").toString());
+                if (os == NvComputer::OS_UNKNOWN) {
+                    continue;
+                }
+                const QJsonArray ips = peer.value("TailscaleIPs").toArray();
+                for (const QJsonValue& ipVal : ips) {
+                    const QString ipStr = ipVal.toString().trimmed();
+                    if (!ipStr.isEmpty()) {
+                        freshMap.insert(ipStr, os);
+                    }
+                }
+                const QString hostName = peer.value("HostName").toString().trimmed().toLower();
+                if (!hostName.isEmpty()) {
+                    freshMap.insert("host:" + hostName, os);
+                }
+            }
+        } else {
+            proc.kill();
+        }
+    }
+
+    cachedMap = freshMap;
+    cacheTimer.restart();
+    initialized = true;
+    return cachedMap;
+}
+
+static bool probeTcpPortOpen(const QHostAddress& addr, quint16 port, int timeoutMs)
+{
+    QTcpSocket sock;
+    sock.connectToHost(addr, port);
+    const bool ok = sock.waitForConnected(timeoutMs);
+    sock.abort();
+    return ok;
+}
+
+static NvComputer::HostOS probeSshBannerOs(const QHostAddress& addr, int timeoutMs)
+{
+    QTcpSocket sock;
+    sock.connectToHost(addr, 22);
+    if (!sock.waitForConnected(timeoutMs)) {
+        sock.abort();
+        return NvComputer::OS_UNKNOWN;
+    }
+    QByteArray banner;
+    if (sock.waitForReadyRead(timeoutMs)) {
+        banner = sock.read(256);
+    }
+    sock.abort();
+    if (banner.isEmpty()) {
+        return NvComputer::OS_UNKNOWN;
+    }
+    const QString text = QString::fromLatin1(banner);
+    return NvComputer::stringToHostOs(text);
+}
+
+static NvComputer::HostOS probeHostOsOverNetwork(const QString& ipStr,
+                                                  const QString& hostname,
+                                                  NvComputer::HostOS currentOs)
+{
+    NvComputer::HostOS best = currentOs;
+
+    // 1. Authoritative Tailscale peer OS (by IP first, then hostname)
+    const QHash<QString, NvComputer::HostOS> tsMap = getCachedTailscaleOsMap();
+    if (!ipStr.isEmpty() && tsMap.contains(ipStr)) {
+        const NvComputer::HostOS tsOs = tsMap.value(ipStr);
+        if (best == NvComputer::OS_UNKNOWN || (best == NvComputer::OS_LINUX && tsOs > NvComputer::OS_LINUX)) {
+            best = tsOs;
+        }
+    }
+    if (best == NvComputer::OS_UNKNOWN && !hostname.isEmpty()) {
+        const QString key = "host:" + hostname.trimmed().toLower();
+        if (tsMap.contains(key)) {
+            best = tsMap.value(key);
+        }
+    }
+
+    QHostAddress addr(ipStr);
+    if (addr.isNull()) {
+        return best;
+    }
+
+    // 2. If unknown or generic Linux, check SSH banner (can identify exact Linux distro!)
+    if (best == NvComputer::OS_UNKNOWN || best == NvComputer::OS_LINUX) {
+        const NvComputer::HostOS sshOs = probeSshBannerOs(addr, 350);
+        if (sshOs != NvComputer::OS_UNKNOWN) {
+            if (best == NvComputer::OS_UNKNOWN || sshOs > NvComputer::OS_LINUX) {
+                best = sshOs;
+            }
+        }
+    }
+
+    // 3. If still unknown, check classic Windows service ports (RDP 3389, SMB 445)
+    if (best == NvComputer::OS_UNKNOWN) {
+        if (probeTcpPortOpen(addr, 3389, 300) || probeTcpPortOpen(addr, 445, 300)) {
+            best = NvComputer::OS_WINDOWS;
+        }
+    }
+
+    return best;
+}
 
 class PcMonitorThread : public QThread
 {
@@ -96,6 +246,43 @@ private:
 
         // Always fetch the applist the first time
         int pollsSinceLastAppListFetch = POLLS_PER_APPLIST_FETCH;
+        bool attemptedOsProbe = false;
+
+        // Pre-seed OS from cached Tailscale peer info even if host is currently offline
+        {
+            NvComputer::HostOS curOs;
+            QString hostName;
+            QVector<NvAddress> addrs;
+            {
+                QReadLocker lock(&m_Computer->lock);
+                curOs = m_Computer->detectedOs;
+                hostName = m_Computer->name;
+                addrs = { m_Computer->activeAddress, m_Computer->localAddress,
+                          m_Computer->manualAddress, m_Computer->remoteAddress };
+            }
+            if (curOs == NvComputer::OS_UNKNOWN) {
+                const auto tsMap = getCachedTailscaleOsMap();
+                NvComputer::HostOS matched = NvComputer::OS_UNKNOWN;
+                for (const NvAddress& a : addrs) {
+                    if (!a.isNull() && tsMap.contains(a.address())) {
+                        matched = tsMap.value(a.address());
+                        break;
+                    }
+                }
+                if (matched == NvComputer::OS_UNKNOWN && !hostName.isEmpty()) {
+                    const QString key = "host:" + hostName.trimmed().toLower();
+                    if (tsMap.contains(key)) {
+                        matched = tsMap.value(key);
+                    }
+                }
+                if (matched != NvComputer::OS_UNKNOWN) {
+                    QWriteLocker lock(&m_Computer->lock);
+                    m_Computer->detectedOs = matched;
+                    emit computerStateChanged(m_Computer);
+                }
+            }
+        }
+
         while (!isInterruptionRequested()) {
             bool stateChanged = false;
             bool online = false;
@@ -114,6 +301,32 @@ private:
                         break;
                     }
                 }
+            }
+
+            // Perform OS/distro network probe once when online if still unknown or generic Linux
+            if (online && !attemptedOsProbe && !isInterruptionRequested()) {
+                NvComputer::HostOS curOs;
+                QString activeIp;
+                QString hostName;
+                {
+                    QReadLocker lock(&m_Computer->lock);
+                    curOs = m_Computer->detectedOs;
+                    activeIp = m_Computer->activeAddress.address();
+                    hostName = m_Computer->name;
+                }
+                if (curOs == NvComputer::OS_UNKNOWN || curOs == NvComputer::OS_LINUX) {
+                    const NvComputer::HostOS probedOs = probeHostOsOverNetwork(activeIp, hostName, curOs);
+                    if (probedOs != curOs && probedOs != NvComputer::OS_UNKNOWN) {
+                        QWriteLocker lock(&m_Computer->lock);
+                        m_Computer->detectedOs = probedOs;
+                        stateChanged = true;
+                        qInfo() << "Detected host OS for" << hostName << "as" << NvComputer::hostOsDisplayName(probedOs);
+                    }
+                }
+                attemptedOsProbe = true;
+            }
+            if (!online) {
+                attemptedOsProbe = false;
             }
 
             // Check if we failed after all retry attempts
@@ -168,7 +381,9 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
       m_PollingRef(0),
       m_MdnsBrowser(nullptr),
       m_CompatFetcher(nullptr),
-      m_NeedsDelayedFlush(false)
+      m_NeedsDelayedFlush(false),
+      m_NetworkScanThread(nullptr),
+      m_ScanningNetwork(false)
 {
     QSettings settings;
 
@@ -207,6 +422,13 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
 
 ComputerManager::~ComputerManager()
 {
+    stopNetworkScan();
+    if (m_NetworkScanThread != nullptr) {
+        m_NetworkScanThread->wait();
+        delete m_NetworkScanThread;
+        m_NetworkScanThread = nullptr;
+    }
+
     // Stop the delayed flush thread before acquiring the lock in write mode
     // to avoid deadlocking with a flush that needs the lock in read mode.
     {
@@ -586,6 +808,8 @@ void ComputerManager::clientSideAttributeUpdated(NvComputer* computer)
 
 void ComputerManager::handleAboutToQuit()
 {
+    stopNetworkScan();
+
     QReadLocker lock(&m_Lock);
 
     // Interrupt polling threads immediately, so they
@@ -1034,6 +1258,587 @@ QString ComputerManager::generatePinString()
     QString pinStr = QString::fromUtf8(pin);
     LiFreePairingPin(pin);
     return pinStr;
+}
+
+static bool isVpnInterface(const QNetworkInterface& iface, const QHostAddress& addr)
+{
+    const QString name = iface.name().toLower();
+    const QString human = iface.humanReadableName().toLower();
+
+    if (name.startsWith("utun") || name.startsWith("tun") || name.startsWith("tap") ||
+            name.startsWith("wg") || name.startsWith("tailscale") || name.startsWith("zt") ||
+            name.startsWith("ppp") || name.startsWith("ipsec") || name.startsWith("vpn") ||
+            human.contains("tailscale") || human.contains("zerotier") ||
+            human.contains("wireguard") || human.contains("vpn")) {
+        return true;
+    }
+
+    // Tailscale / CGNAT VPN range (100.64.0.0/10)
+    if (addr.protocol() == QAbstractSocket::IPv4Protocol &&
+            addr.isInSubnet(QHostAddress("100.64.0.0"), 10)) {
+        return true;
+    }
+
+    return false;
+}
+
+static QString classifyInterfaceType(const QNetworkInterface& iface, const QHostAddress& addr)
+{
+    if (isVpnInterface(iface, addr)) {
+        return QStringLiteral("VPN");
+    }
+    if (iface.type() == QNetworkInterface::Wifi || iface.type() == QNetworkInterface::Ieee80211) {
+        return QStringLiteral("Wi-Fi");
+    }
+    if (iface.type() == QNetworkInterface::Ethernet) {
+        return QStringLiteral("LAN");
+    }
+    const QString human = iface.humanReadableName().toLower();
+    if (human.contains("wi-fi") || human.contains("wifi") || human.contains("wireless") || human.contains("wlan")) {
+        return QStringLiteral("Wi-Fi");
+    }
+    return QStringLiteral("LAN");
+}
+
+static QString classifyAddressType(const QHostAddress& addr,
+                                   const QHash<QString, QString>& exactTypeHints,
+                                   const QVector<QPair<QPair<quint32, quint32>, QString>>& subnetHints)
+{
+    const QString ipStr = addr.toString();
+    if (exactTypeHints.contains(ipStr)) {
+        return exactTypeHints.value(ipStr);
+    }
+    if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
+        if (addr.isInSubnet(QHostAddress("100.64.0.0"), 10)) {
+            return QStringLiteral("VPN");
+        }
+        const quint32 ip = addr.toIPv4Address();
+        for (const auto& entry : subnetHints) {
+            if ((ip & entry.first.second) == entry.first.first) {
+                return entry.second;
+            }
+        }
+    }
+    return QStringLiteral("LAN");
+}
+
+static QByteArray decodeChunkedHttpBody(const QByteArray& raw)
+{
+    QByteArray out;
+    int pos = 0;
+    while (pos < raw.size()) {
+        int lineEnd = raw.indexOf("\r\n", pos);
+        if (lineEnd == -1) {
+            break;
+        }
+        QByteArray sizeLine = raw.mid(pos, lineEnd - pos).trimmed();
+        int semi = sizeLine.indexOf(';');
+        if (semi != -1) {
+            sizeLine = sizeLine.left(semi);
+        }
+        bool ok = false;
+        int chunkSize = sizeLine.toInt(&ok, 16);
+        if (!ok || chunkSize <= 0) {
+            break;
+        }
+        pos = lineEnd + 2;
+        if (pos + chunkSize > raw.size()) {
+            out.append(raw.mid(pos));
+            break;
+        }
+        out.append(raw.mid(pos, chunkSize));
+        pos += chunkSize + 2;
+    }
+    return out;
+}
+
+static QString fetchServerInfoFast(const QHostAddress& address, quint16 port, int timeoutMs)
+{
+    QTcpSocket socket;
+    socket.connectToHost(address, port);
+    if (!socket.waitForConnected(timeoutMs)) {
+        return QString();
+    }
+
+    const QString reqUuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QByteArray request =
+            "GET /serverinfo?uniqueid=0123456789ABCDEF&uuid=" + reqUuid.toLatin1() + " HTTP/1.1\r\n"
+            "Host: " + address.toString().toLatin1() + ":" + QByteArray::number(port) + "\r\n"
+            "Connection: close\r\n\r\n";
+
+    socket.write(request);
+    socket.flush();
+
+    QByteArray response;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        if (socket.waitForReadyRead(150)) {
+            response.append(socket.readAll());
+            if (response.contains("</root>")) {
+                break;
+            }
+        }
+        else if (socket.state() == QAbstractSocket::UnconnectedState) {
+            response.append(socket.readAll());
+            break;
+        }
+    }
+    socket.disconnectFromHost();
+
+    int headerEnd = response.indexOf("\r\n\r\n");
+    if (headerEnd == -1) {
+        return QString();
+    }
+
+    const QByteArray headers = response.left(headerEnd).toLower();
+    if (!headers.startsWith("http/1.") || (!headers.contains(" 200 ") && !headers.contains(" 200\r\n"))) {
+        return QString();
+    }
+
+    QByteArray body = response.mid(headerEnd + 4);
+    if (headers.contains("transfer-encoding: chunked")) {
+        QByteArray decoded = decodeChunkedHttpBody(body);
+        if (!decoded.isEmpty()) {
+            body = decoded;
+        }
+    }
+
+    if (!body.contains("<hostname>") && !body.contains("<uniqueid>")) {
+        return QString();
+    }
+
+    return QString::fromUtf8(body);
+}
+
+class NetworkScanThread : public QThread
+{
+    Q_OBJECT
+
+public:
+    explicit NetworkScanThread(ComputerManager* cm)
+        : m_ComputerManager(cm)
+    {
+        setObjectName("Moonlight Network Scanner");
+    }
+
+signals:
+    void scanProgressChanged(int scanned, int total, QString networksLabel);
+    void hostDiscovered(QString name, QString address, QString hostOs, QString networkType, bool alreadyAdded);
+    void scanFinished(int foundCount);
+
+protected:
+    void run() override
+    {
+        setPriority(QThread::LowPriority);
+
+        QSet<QString> ownAddresses;
+        QSet<QString> seenTargets;
+        QVector<QHostAddress> targets;
+        QHash<QString, QString> exactTypeHints;
+        QVector<QPair<QPair<quint32, quint32>, QString>> subnetHints;
+        QStringList activeNetTypes;
+
+        auto addNetTypeLabel = [&activeNetTypes](const QString& label) {
+            if (!activeNetTypes.contains(label)) {
+                activeNetTypes.append(label);
+            }
+        };
+
+        auto addTarget = [&](const QHostAddress& addr) {
+            if (isInterruptionRequested()) {
+                return;
+            }
+            if (addr.isNull() || addr.protocol() != QAbstractSocket::IPv4Protocol) {
+                return;
+            }
+            const quint32 ip = addr.toIPv4Address();
+            // Skip 0.x, 127.x, 169.254.x, multicast/reserved (>= 224.0.0.0)
+            const quint8 firstOctet = (ip >> 24) & 0xFF;
+            if (firstOctet == 0 || firstOctet == 127 || firstOctet >= 224) {
+                return;
+            }
+            if (((ip >> 16) & 0xFFFF) == 0xA9FE) {
+                return;
+            }
+            const QString ipStr = addr.toString();
+            if (ownAddresses.contains(ipStr) || seenTargets.contains(ipStr)) {
+                return;
+            }
+            if (targets.size() >= 1024) {
+                return;
+            }
+            seenTargets.insert(ipStr);
+            targets.append(addr);
+        };
+
+        // 1. Enumerate local network interfaces (LAN, Wi-Fi, VPN)
+        struct InterfaceRange {
+            quint32 start;
+            quint32 end;
+            QString type;
+        };
+        QVector<InterfaceRange> scanRanges;
+
+        const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
+        for (const QNetworkInterface& iface : interfaces) {
+            const auto flags = iface.flags();
+            if (!(flags & QNetworkInterface::IsUp) ||
+                    !(flags & QNetworkInterface::IsRunning) ||
+                    (flags & QNetworkInterface::IsLoopBack)) {
+                continue;
+            }
+
+            const QList<QNetworkAddressEntry> entries = iface.addressEntries();
+            for (const QNetworkAddressEntry& entry : entries) {
+                const QHostAddress ip = entry.ip();
+                if (ip.protocol() != QAbstractSocket::IPv4Protocol) {
+                    continue;
+                }
+                const quint32 ipVal = ip.toIPv4Address();
+                const quint8 firstOctet = (ipVal >> 24) & 0xFF;
+                if (firstOctet == 0 || firstOctet == 127 || firstOctet >= 224 ||
+                        ((ipVal >> 16) & 0xFFFF) == 0xA9FE) {
+                    continue;
+                }
+
+                ownAddresses.insert(ip.toString());
+
+                const QString type = classifyInterfaceType(iface, ip);
+                addNetTypeLabel(type);
+
+                int prefixLen = entry.prefixLength();
+                if (prefixLen < 0 || prefixLen > 32) {
+                    prefixLen = 24;
+                }
+                const quint32 actualMask = prefixLen == 0 ? 0 : (0xFFFFFFFFu << (32 - prefixLen));
+                subnetHints.append(qMakePair(qMakePair(ipVal & actualMask, actualMask), type));
+
+                // Clamp subnet scan window to at most /24 (254 hosts) per interface
+                const int scanPrefix = qMax(prefixLen, 24);
+                const quint32 scanMask = 0xFFFFFFFFu << (32 - scanPrefix);
+                const quint32 netBase = ipVal & scanMask;
+                const quint32 broadcast = netBase | (~scanMask);
+                if (broadcast > netBase + 1) {
+                    scanRanges.append({ netBase + 1, broadcast - 1, type });
+                }
+            }
+        }
+
+        // 2. Collect known hosts first so they resolve immediately
+        QSet<QString> knownUuids;
+        QSet<QString> knownIps;
+        {
+            QReadLocker lock(&m_ComputerManager->m_Lock);
+            for (NvComputer* host : std::as_const(m_ComputerManager->m_KnownHosts)) {
+                QReadLocker hostLock(&host->lock);
+                knownUuids.insert(host->uuid);
+                const NvAddress addrs[] = {
+                    host->activeAddress, host->localAddress, host->manualAddress, host->remoteAddress
+                };
+                for (const NvAddress& a : addrs) {
+                    if (!a.isNull()) {
+                        const QString ipStr = a.address();
+                        knownIps.insert(ipStr);
+                        addTarget(QHostAddress(ipStr));
+                    }
+                }
+            }
+        }
+
+        // 3. Collect Tailscale VPN peer IPs if Tailscale CLI is available
+        if (!isInterruptionRequested()) {
+            QString tailscaleBin = QStandardPaths::findExecutable("tailscale");
+#ifdef Q_OS_MACOS
+            if (tailscaleBin.isEmpty() && QFileInfo::exists("/Applications/Tailscale.app/Contents/MacOS/Tailscale")) {
+                tailscaleBin = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+            }
+#endif
+            if (!tailscaleBin.isEmpty()) {
+                QProcess proc;
+                proc.start(tailscaleBin, { "status", "--json" });
+                if (proc.waitForFinished(1200) && proc.exitCode() == 0) {
+                    const QJsonDocument doc = QJsonDocument::fromJson(proc.readAllStandardOutput());
+                    const QJsonObject peers = doc.object().value("Peer").toObject();
+                    for (auto it = peers.begin(); it != peers.end(); ++it) {
+                        const QJsonObject peer = it.value().toObject();
+                        if (!peer.value("Online").toBool(true)) {
+                            continue;
+                        }
+                        const QJsonArray ips = peer.value("TailscaleIPs").toArray();
+                        for (const QJsonValue& ipVal : ips) {
+                            QHostAddress peerAddr(ipVal.toString());
+                            if (peerAddr.protocol() == QAbstractSocket::IPv4Protocol) {
+                                exactTypeHints.insert(peerAddr.toString(), QStringLiteral("VPN"));
+                                addNetTypeLabel(QStringLiteral("VPN"));
+                                addTarget(peerAddr);
+                            }
+                        }
+                    }
+                }
+                else {
+                    proc.kill();
+                }
+            }
+        }
+
+        // 4. Collect ARP neighbor IPs (fast catch for active LAN/Wi-Fi/bridged VPN peers)
+        if (!isInterruptionRequested()) {
+            QProcess arpProc;
+#ifdef Q_OS_WIN32
+            arpProc.start("arp", { "-a" });
+#else
+            arpProc.start("arp", { "-an" });
+#endif
+            if (arpProc.waitForFinished(1000)) {
+                const QString out = QString::fromUtf8(arpProc.readAllStandardOutput());
+                static const QRegularExpression ipv4Regex(R"((\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}))");
+                auto matches = ipv4Regex.globalMatch(out);
+                while (matches.hasNext()) {
+                    const QString ipStr = matches.next().captured(1);
+                    QHostAddress addr(ipStr);
+                    if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
+                        addTarget(addr);
+                    }
+                }
+            }
+            else {
+                arpProc.kill();
+            }
+        }
+
+        // 5. Add full clamped subnet ranges from active interfaces
+        for (const InterfaceRange& range : scanRanges) {
+            for (quint32 ip = range.start; ip <= range.end; ++ip) {
+                if (isInterruptionRequested()) {
+                    break;
+                }
+                addTarget(QHostAddress(ip));
+                if (targets.size() >= 1024) {
+                    break;
+                }
+            }
+            if (targets.size() >= 1024 || isInterruptionRequested()) {
+                break;
+            }
+        }
+
+        const int total = targets.size();
+        const QString networksLabel = activeNetTypes.isEmpty()
+                ? QStringLiteral("LAN")
+                : activeNetTypes.join(QStringLiteral(" • "));
+
+        emit scanProgressChanged(0, total, networksLabel);
+
+        // 6. Probe port 47989 with genuine async concurrency (64 sockets in flight)
+        const int maxConcurrent = 64;
+        const int connectTimeoutMs = 450;
+
+        QVector<QHostAddress> openHosts;
+        QSet<QString> discoveredUuids;
+        QSet<QString> discoveredIps;
+        int nextIdx = 0;
+        int scanned = 0;
+        int lastEmittedScanned = -1;
+        int inFlight = 0;
+        int foundCount = 0;
+
+        auto queryAndEmitHost = [&](const QHostAddress& addr) {
+            if (isInterruptionRequested()) {
+                return;
+            }
+            const QString serverInfo = fetchServerInfoFast(addr, DEFAULT_HTTP_PORT, 1500);
+            if (serverInfo.isEmpty()) {
+                return;
+            }
+
+            const QString uuid = NvHTTP::getXmlString(serverInfo, "uniqueid");
+            QString hostname = NvHTTP::getXmlString(serverInfo, "hostname");
+            if (hostname.isEmpty()) {
+                hostname = addr.toString();
+            }
+
+            const QString ipStr = addr.toString();
+            if ((!uuid.isEmpty() && discoveredUuids.contains(uuid)) || discoveredIps.contains(ipStr)) {
+                return;
+            }
+            if (!uuid.isEmpty()) {
+                discoveredUuids.insert(uuid);
+            }
+            discoveredIps.insert(ipStr);
+
+            const bool isNvidia = NvHTTP::getXmlString(serverInfo, "state").contains("MJOLNIR");
+            const QString gpuModel = NvHTTP::getXmlString(serverInfo, "gputype");
+            NvComputer::HostOS detectedOs = NvComputer::detectHostOs(serverInfo, isNvidia, gpuModel, hostname);
+            if (detectedOs == NvComputer::OS_UNKNOWN || detectedOs == NvComputer::OS_LINUX) {
+                detectedOs = probeHostOsOverNetwork(ipStr, hostname, detectedOs);
+            }
+            const QString osStr = NvComputer::hostOsToString(detectedOs);
+            const QString netType = classifyAddressType(addr, exactTypeHints, subnetHints);
+            const bool alreadyAdded = (!uuid.isEmpty() && knownUuids.contains(uuid)) || knownIps.contains(ipStr);
+
+            foundCount++;
+            emit hostDiscovered(hostname, ipStr, osStr, netType, alreadyAdded);
+        };
+
+        if (total > 0 && !isInterruptionRequested()) {
+            QEventLoop loop;
+            QVector<QTcpSocket*> activeSockets;
+            activeSockets.reserve(maxConcurrent);
+
+            std::function<void()> pumpQueue;
+            auto finishSlot = [&](QTcpSocket* sock, bool isOpen, const QHostAddress& addr) {
+                if (!activeSockets.removeOne(sock)) {
+                    return;
+                }
+                sock->blockSignals(true);
+                sock->abort();
+                sock->deleteLater();
+                inFlight--;
+                scanned++;
+                if (isOpen) {
+                    openHosts.append(addr);
+                }
+                if (scanned != lastEmittedScanned && (scanned - lastEmittedScanned >= 8 || scanned == total)) {
+                    lastEmittedScanned = scanned;
+                    emit scanProgressChanged(scanned, total, networksLabel);
+                }
+                if (isInterruptionRequested()) {
+                    loop.quit();
+                    return;
+                }
+                pumpQueue();
+                if (inFlight == 0 && nextIdx >= total) {
+                    loop.quit();
+                }
+            };
+
+            pumpQueue = [&]() {
+                while (inFlight < maxConcurrent && nextIdx < total && !isInterruptionRequested()) {
+                    const QHostAddress addr = targets[nextIdx++];
+                    QTcpSocket* sock = new QTcpSocket();
+                    activeSockets.append(sock);
+                    inFlight++;
+
+                    QTimer* timer = new QTimer(sock);
+                    timer->setSingleShot(true);
+
+                    QObject::connect(sock, &QTcpSocket::connected, &loop, [&, sock, addr]() {
+                        finishSlot(sock, true, addr);
+                    });
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+                    QObject::connect(sock, &QTcpSocket::errorOccurred, &loop, [&, sock, addr](QAbstractSocket::SocketError) {
+                        finishSlot(sock, false, addr);
+                    });
+#else
+                    QObject::connect(sock, QOverload<QAbstractSocket::SocketError>::of(&QTcpSocket::error),
+                                     &loop, [&, sock, addr](QAbstractSocket::SocketError) {
+                        finishSlot(sock, false, addr);
+                    });
+#endif
+                    QObject::connect(timer, &QTimer::timeout, &loop, [&, sock, addr]() {
+                        finishSlot(sock, false, addr);
+                    });
+
+                    timer->start(connectTimeoutMs);
+                    sock->connectToHost(addr, DEFAULT_HTTP_PORT);
+                }
+            };
+
+            bool drainingHosts = false;
+            QTimer cancelWatch;
+            cancelWatch.setInterval(40);
+            QObject::connect(&cancelWatch, &QTimer::timeout, &loop, [&]() {
+                if (isInterruptionRequested()) {
+                    loop.quit();
+                    return;
+                }
+                if (drainingHosts) {
+                    return;
+                }
+                drainingHosts = true;
+                while (!openHosts.isEmpty() && !isInterruptionRequested()) {
+                    const QHostAddress addr = openHosts.takeFirst();
+                    queryAndEmitHost(addr);
+                }
+                drainingHosts = false;
+            });
+            cancelWatch.start();
+
+            pumpQueue();
+            if (inFlight > 0 && !isInterruptionRequested()) {
+                loop.exec();
+            }
+            cancelWatch.stop();
+
+            // Clean up any remaining active sockets
+            for (QTcpSocket* sock : activeSockets) {
+                sock->abort();
+                delete sock;
+            }
+            activeSockets.clear();
+
+            // Drain any remaining open hosts discovered right as the loop exited
+            while (!openHosts.isEmpty() && !isInterruptionRequested()) {
+                const QHostAddress addr = openHosts.takeFirst();
+                queryAndEmitHost(addr);
+            }
+        }
+
+        if (!isInterruptionRequested()) {
+            emit scanProgressChanged(total, total, networksLabel);
+        }
+        emit scanFinished(foundCount);
+    }
+
+private:
+    ComputerManager* m_ComputerManager;
+};
+
+bool ComputerManager::isScanningNetwork() const
+{
+    return m_ScanningNetwork.load();
+}
+
+void ComputerManager::startNetworkScan()
+{
+    stopNetworkScan();
+
+    if (m_NetworkScanThread != nullptr) {
+        m_NetworkScanThread->wait();
+        delete m_NetworkScanThread;
+        m_NetworkScanThread = nullptr;
+    }
+
+    m_ScanningNetwork.store(true);
+    emit scanningNetworkChanged(true);
+
+    NetworkScanThread* scanThread = new NetworkScanThread(this);
+    m_NetworkScanThread = scanThread;
+    connect(scanThread, &NetworkScanThread::scanProgressChanged,
+            this, &ComputerManager::scanProgressChanged);
+    connect(scanThread, &NetworkScanThread::hostDiscovered,
+            this, &ComputerManager::hostDiscovered);
+    connect(scanThread, &NetworkScanThread::scanFinished,
+            this, &ComputerManager::handleNetworkScanFinished);
+    scanThread->start();
+}
+
+void ComputerManager::stopNetworkScan()
+{
+    if (m_NetworkScanThread != nullptr) {
+        m_NetworkScanThread->requestInterruption();
+    }
+    if (m_ScanningNetwork.exchange(false)) {
+        emit scanningNetworkChanged(false);
+    }
+}
+
+void ComputerManager::handleNetworkScanFinished(int foundCount)
+{
+    m_ScanningNetwork.store(false);
+    emit scanningNetworkChanged(false);
+    emit networkScanFinished(foundCount);
 }
 
 #include "computermanager.moc"

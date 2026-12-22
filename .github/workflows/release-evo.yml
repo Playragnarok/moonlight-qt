@@ -1,0 +1,133 @@
+---
+name: Release - Evo (Per OS)
+permissions:
+  contents: write
+
+on:
+  push:
+    branches:
+      - evo
+    paths:
+      - app/version.txt
+    tags:
+      - 'v*'
+      - 'evo-v*'
+  workflow_dispatch:
+    inputs:
+      version_override:
+        description: 'Optional version override (e.g. 6.2.1). Leave empty to use app/version.txt.'
+        required: false
+        type: string
+
+concurrency:
+  group: release-evo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.get-ver.outputs.version }}
+      tag: ${{ steps.get-ver.outputs.tag }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Determine Release Version
+        id: get-ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version_override }}" ]; then
+            VERSION="${{ github.event.inputs.version_override }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/}"
+            VERSION="${RAW_TAG#evo-v}"
+            VERSION="${VERSION#v}"
+          else
+            VERSION="$(tr -d '[:space:]' < app/version.txt)"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${VERSION}" >> "${GITHUB_OUTPUT}"
+
+  build-appimage:
+    needs: prepare
+    uses: ./.github/workflows/build-appimage.yml
+    with:
+      ci_version: ${{ needs.prepare.outputs.version }}
+
+  build-windows-macos:
+    needs: prepare
+    uses: ./.github/workflows/build-win-mac.yml
+    with:
+      ci_version: ${{ needs.prepare.outputs.version }}
+
+  publish-release:
+    needs: [prepare, build-appimage, build-windows-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows Installer
+        uses: actions/download-artifact@v5
+        with:
+          name: Moonlight-Windows-Installer-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-installer
+
+      - name: Download Windows x64 Portable
+        uses: actions/download-artifact@v5
+        with:
+          name: Moonlight-Windows-x64-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-x64
+
+      - name: Download Windows ARM64 Portable
+        uses: actions/download-artifact@v5
+        with:
+          name: Moonlight-Windows-arm64-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-arm64
+
+      - name: Download macOS DMG
+        uses: actions/download-artifact@v5
+        with:
+          name: Moonlight-macOS-${{ needs.prepare.outputs.version }}
+          path: artifacts/macos
+
+      - name: Download Linux AppImage
+        uses: actions/download-artifact@v5
+        with:
+          name: Moonlight-LinuxAppImage-${{ needs.prepare.outputs.version }}
+          path: artifacts/linux
+
+      - name: Stage OS-Specific Release Assets
+        shell: bash
+        run: |
+          VERSION="${{ needs.prepare.outputs.version }}"
+          mkdir -p dist
+
+          # macOS (Universal arm64 + x86_64)
+          cp artifacts/macos/*.dmg "dist/Moonlight-${VERSION}-macos-universal.dmg"
+
+          # Windows (Universal x64 + arm64 installer + portable zips)
+          cp artifacts/windows-installer/MoonlightSetup-*.exe "dist/MoonlightSetup-${VERSION}-windows.exe"
+          (cd artifacts/windows-x64 && zip -r "../../dist/MoonlightPortable-${VERSION}-windows-x64.zip" .)
+          (cd artifacts/windows-arm64 && zip -r "../../dist/MoonlightPortable-${VERSION}-windows-arm64.zip" .)
+
+          # Linux (x86_64 AppImage)
+          cp artifacts/linux/*.AppImage "dist/Moonlight-${VERSION}-linux-x86_64.AppImage"
+
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ needs.prepare.outputs.tag }}"
+          VERSION="${{ needs.prepare.outputs.version }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* \
+              --target evo \
+              --title "Moonlight Evolution ${TAG}" \
+              --generate-notes
+          fi

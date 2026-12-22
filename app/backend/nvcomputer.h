@@ -88,14 +88,27 @@ public:
 
     enum HostOS
     {
-        OS_UNKNOWN,
-        OS_WINDOWS,
-        OS_MACOS,
-        OS_LINUX
+        OS_UNKNOWN = 0,
+        OS_WINDOWS = 1,
+        OS_MACOS = 2,
+        OS_LINUX = 3,
+        OS_LINUX_UBUNTU = 4,
+        OS_LINUX_FEDORA = 5,
+        OS_LINUX_DEBIAN = 6,
+        OS_LINUX_ARCH = 7,
+        OS_LINUX_STEAMOS = 8,
+        OS_LINUX_BAZZITE = 9,
+        OS_LINUX_MANJARO = 10,
+        OS_LINUX_MINT = 11,
+        OS_LINUX_POPOS = 12,
+        OS_LINUX_NIXOS = 13,
+        OS_LINUX_OPENSUSE = 14,
+        OS_LINUX_CACHYOS = 15
     };
 
     HostOS effectiveHostOs() const;
     static QString hostOsToString(HostOS os);
+    static QString hostOsDisplayName(HostOS os);
     static HostOS stringToHostOs(const QString& osStr);
     static HostOS detectHostOs(const QString& serverInfo,
                                bool isNvidiaServerSoftware,

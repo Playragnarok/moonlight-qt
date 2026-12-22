@@ -5,6 +5,24 @@
         <file>res/os_windows.svg</file>
         <file>res/os_macos.svg</file>
         <file>res/os_linux.svg</file>
+        <file>res/os_ubuntu.svg</file>
+        <file>res/os_fedora.svg</file>
+        <file>res/os_debian.svg</file>
+        <file>res/os_arch.svg</file>
+        <file>res/os_steamos.svg</file>
+        <file>res/os_bazzite.svg</file>
+        <file>res/os_manjaro.svg</file>
+        <file>res/os_mint.svg</file>
+        <file>res/os_popos.svg</file>
+        <file>res/os_nixos.svg</file>
+        <file>res/os_opensuse.svg</file>
+        <file>res/os_cachyos.svg</file>
+        <file>res/ic_radar.svg</file>
+        <file>res/ic_set_video.svg</file>
+        <file>res/ic_set_audio.svg</file>
+        <file>res/ic_set_host.svg</file>
+        <file>res/ic_set_ui.svg</file>
+        <file>res/ic_set_advanced.svg</file>
         <file>res/ic_add_to_queue_white_48px.svg</file>
         <file>res/baseline-lock-24px.svg</file>
         <file>res/play_arrow_FILL1_wght700_GRAD200_opsz48.svg</file>
