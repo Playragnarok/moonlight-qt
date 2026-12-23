@@ -505,8 +505,8 @@ ApplicationWindow {
                         ToolTip.timeout: 3000
                         ToolTip.visible: hovered
                         ToolTip.text: AutoUpdateChecker.updateAvailable
-                                      ? qsTr("Update available for Moonlight: Version %1").arg(AutoUpdateChecker.latestVersion)
-                                      : qsTr("Check for updates on GitHub (evo)")
+                                      ? qsTr("Update available for Moonlight: %1").arg(AutoUpdateChecker.latestTag)
+                                      : qsTr("Check for updates on GitHub")
 
                         visible: true
 
@@ -660,7 +660,7 @@ ApplicationWindow {
                         color: "#FFFFFF"
                     }
                     Label {
-                        text: "Playragnarok/moonlight-qt • evo • " + AutoUpdateChecker.platformLabel
+                        text: "Playragnarok/moonlight-qt • " + AutoUpdateChecker.platformLabel
                         font.pixelSize: 11
                         color: "#9CA3AF"
                         elide: Text.ElideRight
@@ -724,7 +724,7 @@ ApplicationWindow {
                                 color: "#9CA3AF"
                             }
                             Label {
-                                text: "v" + AutoUpdateChecker.currentVersion
+                                text: AutoUpdateChecker.currentTag
                                 font.pixelSize: 15
                                 font.bold: true
                                 color: "#E5E7EB"
@@ -749,7 +749,7 @@ ApplicationWindow {
                                 color: "#86EFAC"
                             }
                             Label {
-                                text: "v" + AutoUpdateChecker.latestVersion
+                                text: AutoUpdateChecker.latestTag
                                 font.pixelSize: 15
                                 font.bold: true
                                 color: "#4ADE80"

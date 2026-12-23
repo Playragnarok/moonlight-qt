@@ -1,0 +1,488 @@
+name: Release
+
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v.*'
+      - 'v[0-9]*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.get-ver.outputs.version }}
+      tag: ${{ steps.get-ver.outputs.tag }}
+      target: ${{ steps.get-ver.outputs.target }}
+      short_sha: ${{ steps.get-ver.outputs.short_sha }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Determine Release Tag and Version
+        id: get-ver
+        shell: bash
+        run: |
+          RAW_TAG="${GITHUB_REF_NAME}"
+
+          # Extract numeric version (e.g. v.1.0.0 / v1.0.0 -> 1.0.0)
+          VERSION="${RAW_TAG#v.}"
+          VERSION="${VERSION#v}"
+
+          if ! [[ "${VERSION}" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Invalid version '${VERSION}' extracted from tag '${RAW_TAG}'. Expected tag like v.1.0.0 or v1.0.0."
+            exit 1
+          fi
+
+          TAG="${RAW_TAG}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          TARGET="${GITHUB_SHA}"
+
+          echo "Resolved release tag: ${TAG} (app version: ${VERSION}, target: ${TARGET})"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "target=${TARGET}" >> "${GITHUB_OUTPUT}"
+          echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+
+  build-appimage:
+    needs: prepare
+    env:
+      CI_VERSION: ${{ needs.prepare.outputs.version }}
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Sync App Version to Release Tag
+        shell: bash
+        run: printf '%s' "${CI_VERSION}" > app/version.txt
+
+      - name: Setup environment
+        run: |
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-1.4.313-jammy.list https://packages.lunarg.com/vulkan/1.4.313/lunarg-vulkan-1.4.313-jammy.list
+          sudo apt update
+          sudo apt install -y qt6-base-dev qt6-declarative-dev libqt6svg6-dev qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts \
+            qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick python3-pip nasm libgbm-dev libdrm-dev libfreetype-dev libasound2-dev \
+            libdbus-1-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libglu1-mesa-dev libibus-1.0-dev libpulse-dev libudev-dev libx11-dev libxcursor-dev \
+            libxext-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev libxss-dev libxt-dev libxv-dev libxxf86vm-dev libxcb-dri3-dev libx11-xcb-dev \
+            libxfixes-dev libxtst-dev wayland-protocols libopus-dev libvdpau-dev libgl-dev libpipewire-0.3-dev liburing-dev libexpat1-dev vulkan-sdk cmake
+          sudo pip3 install meson
+          mkdir -p dep_root/{bin,include,lib}
+          echo "DEP_ROOT=$PWD/dep_root" >> "${GITHUB_ENV}"
+          echo "$PWD/dep_root/bin" >> "${GITHUB_PATH}"
+
+      - name: Checkout SDL3
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/SDL
+          ref: a3788bf74a279e1f82fc38cec8c8fccbbf248a5c
+          path: deps/SDL
+
+      - name: Build SDL3
+        working-directory: deps/SDL
+        run: |
+          cmake -DSDL_KMSDRM=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_INSTALL_DOCS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
+          cmake --build build -j
+          sudo cmake --install build
+
+      - name: Checkout sdl2-compat
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/sdl2-compat
+          ref: 405a13b6aadf11cb440a9df49d18ee6cb8a87bd7
+          path: deps/sdl2-compat
+
+      - name: Build sdl2-compat
+        working-directory: deps/sdl2-compat
+        run: |
+          cmake -DSDL2COMPAT_TESTS=OFF -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON -S . -B build
+          cmake --build build -j
+          sudo cmake --install build
+
+      - name: Checkout SDL_ttf
+        uses: actions/checkout@v5
+        with:
+          repository: libsdl-org/SDL_ttf
+          ref: a883e490e30fb44a5336ea3dcb990c6982c5216f
+          path: deps/SDL_ttf
+          submodules: 'recursive'
+
+      - name: Build SDL_ttf
+        working-directory: deps/SDL_ttf
+        run: |
+          ./autogen.sh
+          ./configure
+          make -j$(nproc)
+          sudo make install
+
+      - name: Checkout libva
+        uses: actions/checkout@v5
+        with:
+          repository: intel/libva
+          ref: 2.24.1
+          path: deps/libva
+
+      - name: Build libva
+        working-directory: deps/libva
+        run: |
+          ./autogen.sh
+          ./configure --enable-x11=yes --enable-glx=no --enable-drm=no --enable-wayland=no
+          make -j$(nproc)
+          sudo make install
+
+      - name: Checkout libplacebo
+        uses: actions/checkout@v5
+        with:
+          repository: haasn/libplacebo
+          ref: v7.387.0
+          path: deps/libplacebo
+          submodules: 'recursive'
+
+      - name: Build libplacebo
+        working-directory: deps/libplacebo
+        run: |
+          meson setup build -Dvulkan=enabled -Dopengl=disabled -Ddemos=false
+          ninja -C build
+          sudo ninja install -C build
+
+      - name: Build dav1d
+        working-directory: deps
+        env:
+          DAV1D_VER: 1.5.5
+        run: |
+          git clone --branch $DAV1D_VER --depth 1 https://code.videolan.org/videolan/dav1d.git
+          pushd dav1d
+          meson setup build -Ddefault_library=static -Dbuildtype=release -Denable_tools=false -Denable_tests=false
+          ninja -C build
+          sudo ninja install -C build
+          popd
+
+      - name: Checkout FFmpeg
+        uses: actions/checkout@v5
+        with:
+          repository: FFmpeg/FFmpeg
+          ref: n9.1
+          path: deps/FFmpeg
+
+      - name: Build FFmpeg
+        working-directory: deps/FFmpeg
+        run: |
+          ./configure --enable-pic --enable-lto --disable-static --enable-shared --disable-all --disable-autodetect \
+            --enable-avcodec --enable-avformat --enable-swscale \
+            --enable-decoder=h264 --enable-decoder=hevc --enable-decoder=av1 \
+            --enable-vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-hwaccel=av1_vaapi \
+            --enable-vdpau --enable-hwaccel=h264_vdpau  --enable-hwaccel=hevc_vdpau --enable-hwaccel=av1_vdpau \
+            --enable-libdrm --enable-vulkan --enable-hwaccel=h264_vulkan --enable-hwaccel=hevc_vulkan --enable-hwaccel=av1_vulkan \
+            --enable-libdav1d --enable-decoder=libdav1d
+          make -j$(nproc)
+          sudo make install
+
+      - name: Checkout OpenSSL
+        uses: actions/checkout@v5
+        with:
+          repository: openssl/openssl
+          ref: openssl-3.5.10
+          path: deps/openssl
+
+      - name: Build OpenSSL
+        working-directory: deps/openssl
+        run: |
+          ./Configure --prefix=/usr/local --openssldir=/etc/ssl --libdir=lib shared \
+            no-tests no-apps no-docs no-legacy no-module no-autoload-config
+          make -j$(nproc)
+          sudo make install_sw
+
+      - name: Install linuxdeploy
+        working-directory: dep_root/bin
+        run: |
+          wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+
+      - name: Build Binaries
+        run: |
+          sudo ldconfig
+          scripts/build-appimage.sh
+
+      - name: Upload Binaries
+        uses: actions/upload-artifact@v6
+        with:
+          name: Moonlight-LinuxAppImage-${{ env.CI_VERSION }}
+          path: build/installer-release/Moonlight-${{ env.CI_VERSION }}-x86_64.AppImage
+          compression-level: 0
+          if-no-files-found: error
+
+  build-steamlink:
+    needs: prepare
+    env:
+      CI_VERSION: ${{ needs.prepare.outputs.version }}
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Sync App Version to Release Tag
+        shell: bash
+        run: printf '%s' "${CI_VERSION}" > app/version.txt
+
+      - name: Checkout Steam Link SDK
+        uses: actions/checkout@v5
+        with:
+          repository: ValveSoftware/steamlink-sdk
+          path: steamlink-sdk
+          fetch-depth: 1
+
+      - name: Build binaries
+        run: STEAMLINK_SDK_PATH=$PWD/steamlink-sdk scripts/build-steamlink-app.sh
+
+      - name: Upload Binaries
+        uses: actions/upload-artifact@v6
+        with:
+          name: Moonlight-SteamLink-${{ env.CI_VERSION }}
+          path: build/installer-release/Moonlight-SteamLink-*.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  build-windows-macos:
+    needs: prepare
+    env:
+      CI_VERSION: ${{ needs.prepare.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows
+          - os: windows-2025
+            qt_version: 6.12.1
+          # macOS
+          - os: macos-26
+            qt_version: 6.11.3
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+        with:
+          submodules: 'recursive'
+          fetch-depth: 1
+
+      - name: Sync App Version to Release Tag
+        shell: pwsh
+        run: |
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'app/version.txt'), $env:CI_VERSION)
+          Write-Host "app/version.txt set to: $(Get-Content -Raw 'app/version.txt')"
+
+      - name: Download dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: powershell ./setup-deps.ps1
+
+      - name: Install create-dmg (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install node
+          npm install --global create-dmg
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: ${{ runner.os != 'Windows' }}
+          add-tools-to-path: ${{ runner.os != 'Windows' }}
+          tools: ${{ runner.os == 'Windows' && 'tools_qtcreator_gui' || '' }}
+          version: ${{ matrix.qt_version }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@073e34d7c2ab4ae6961ed7cca690b3abd5ba5a7e'
+
+      - name: Install Qt ARM64 (Windows)
+        if: runner.os == 'Windows'
+        uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          set-env: false
+          add-tools-to-path: false
+          arch: win64_msvc2022_arm64_cross_compiled
+          version: ${{ matrix.qt_version }}
+
+      - name: Build x64 binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%QT_PATH%;%PATH%"
+          scripts\build-arch.bat Release x64
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ matrix.qt_version }}\msvc2022_64\bin
+
+      - name: Build ARM64 binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%QT_PATH%;%PATH%"
+          scripts\build-arch.bat Release arm64
+        env:
+          QT_PATH: ${{ runner.workspace }}\Qt\${{ matrix.qt_version }}\msvc2022_arm64\bin
+
+      - name: Build Package
+        shell: pwsh
+        run: |
+          if ($Env:RUNNER_OS -eq "Windows") {
+            cmd /c scripts\generate-bundle.bat Release
+          } else {
+            bash scripts/generate-dmg.sh Release
+          }
+
+      - name: Upload Installer (Windows)
+        uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: Moonlight-Windows-Installer-${{ env.CI_VERSION }}
+          path: build/installer-Release/MoonlightSetup-*.exe
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload Binaries (Windows x64)
+        uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: Moonlight-${{ runner.os }}-x64-${{ env.CI_VERSION }}
+          path: build/deploy-x64-release/*
+          if-no-files-found: error
+
+      - name: Upload Binaries (Windows arm64)
+        uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: Moonlight-${{ runner.os }}-arm64-${{ env.CI_VERSION }}
+          path: build/deploy-arm64-release/*
+          if-no-files-found: error
+
+      - name: Upload Binaries (macOS)
+        uses: actions/upload-artifact@v6
+        if: runner.os == 'macOS'
+        with:
+          name: Moonlight-${{ runner.os }}-${{ env.CI_VERSION }}
+          path: build/installer-Release/*.dmg
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload Symbols
+        uses: actions/upload-artifact@v6
+        with:
+          name: zDevDbgSyms-${{ runner.os }}-${{ env.CI_VERSION }}
+          path: |
+            build/installer-*/*.dsym/*
+            build/symbols-*/*.pdb
+          if-no-files-found: error
+
+  publish-release:
+    needs: [prepare, build-appimage, build-steamlink, build-windows-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows Installer
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-Windows-Installer-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-installer
+
+      - name: Download Windows x64 Portable
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-Windows-x64-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-x64
+
+      - name: Download Windows ARM64 Portable
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-Windows-arm64-${{ needs.prepare.outputs.version }}
+          path: artifacts/windows-arm64
+
+      - name: Download macOS DMG
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-macOS-${{ needs.prepare.outputs.version }}
+          path: artifacts/macos
+
+      - name: Download Linux AppImage
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-LinuxAppImage-${{ needs.prepare.outputs.version }}
+          path: artifacts/linux
+
+      - name: Download Steam Link ZIP
+        uses: actions/download-artifact@v6
+        with:
+          name: Moonlight-SteamLink-${{ needs.prepare.outputs.version }}
+          path: artifacts/steamlink
+
+      - name: Stage Release Assets
+        shell: bash
+        run: |
+          mkdir -p dist
+
+          # macOS (Universal arm64 & x86_64)
+          cp artifacts/macos/*.dmg "dist/Moonlight-Evolution-For-MacOS-arm64-x86_64.dmg"
+
+          # Windows (Universal x64 + arm64 Installer)
+          cp artifacts/windows-installer/MoonlightSetup-*.exe "dist/Moonlight-Evolution-For-Windows-Installer.exe"
+
+          # Windows Portable (enable portable.dat so portable mode and in-app portable updates work out of the box)
+          if [ -f artifacts/windows-x64/portable.dat.inactive ]; then
+            mv artifacts/windows-x64/portable.dat.inactive artifacts/windows-x64/portable.dat
+          fi
+          (cd artifacts/windows-x64 && zip -r "../../dist/Moonlight-Evolution-For-Windows-x64-Portable.zip" .)
+
+          if [ -f artifacts/windows-arm64/portable.dat.inactive ]; then
+            mv artifacts/windows-arm64/portable.dat.inactive artifacts/windows-arm64/portable.dat
+          fi
+          (cd artifacts/windows-arm64 && zip -r "../../dist/Moonlight-Evolution-For-Windows-arm64-Portable.zip" .)
+
+          # Linux (x86_64 AppImage)
+          cp artifacts/linux/*.AppImage "dist/Moonlight-Evolution-For-Linux-x86_64.AppImage"
+
+          # Steam Link (ZIP)
+          cp artifacts/steamlink/*.zip "dist/Moonlight-Evolution-For-SteamLink.zip"
+
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          TAG="${{ needs.prepare.outputs.tag }}"
+          TARGET="${{ needs.prepare.outputs.target }}"
+
+          ASSETS=(
+            "dist/Moonlight-Evolution-For-MacOS-arm64-x86_64.dmg#Moonlight Evolution For MacOS (arm64 & x86_64) DMG"
+            "dist/Moonlight-Evolution-For-Windows-Installer.exe#Moonlight Evolution For Windows (Installer) EXE"
+            "dist/Moonlight-Evolution-For-Windows-x64-Portable.zip#Moonlight Evolution For Windows (x64 Portable) ZIP"
+            "dist/Moonlight-Evolution-For-Windows-arm64-Portable.zip#Moonlight Evolution For Windows (arm64 Portable) ZIP"
+            "dist/Moonlight-Evolution-For-Linux-x86_64.AppImage#Moonlight Evolution For Linux (x86_64) AppImage"
+            "dist/Moonlight-Evolution-For-SteamLink.zip#Moonlight Evolution For Steam Link ZIP"
+          )
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ASSETS[@]}" --clobber
+          else
+            gh release create "${TAG}" "${ASSETS[@]}" \
+              --target "${TARGET}" \
+              --title "Moonlight Evolution ${TAG}" \
+              --generate-notes
+          fi

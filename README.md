@@ -1,114 +1,115 @@
 # Moonlight PC
 
-[Moonlight PC](https://moonlight-stream.org) is an open source PC client for NVIDIA GameStream and [Sunshine](https://github.com/LizardByte/Sunshine).
+[Moonlight PC](https://moonlight-stream.org) เป็นไคลเอนต์โอเพนซอร์สสำหรับพีซี เพื่อสตรีมเกมจาก NVIDIA GameStream และ [Sunshine](https://github.com/LizardByte/Sunshine)
 
-Moonlight also has mobile versions for [Android](https://github.com/moonlight-stream/moonlight-android) and [iOS](https://github.com/moonlight-stream/moonlight-ios).
+นอกจากเวอร์ชันพีซีแล้ว ยังมีเวอร์ชันมือถือสำหรับ [Android](https://github.com/moonlight-stream/moonlight-android) และ [iOS](https://github.com/moonlight-stream/moonlight-ios)
 
-You can follow development on our [Discord server](https://moonlight-stream.org/discord) and help translate Moonlight into your language on [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-qt/).
+ติดตามการพัฒนาได้ที่ [Discord](https://moonlight-stream.org/discord) และช่วยแปลภาษาได้ที่ [Weblate](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
 
- [![Build](https://img.shields.io/github/actions/workflow/status/moonlight-stream/moonlight-qt/build.yml?branch=master)](https://github.com/moonlight-stream/moonlight-qt/actions/workflows/build.yml?query=branch%3Amaster)
- [![Downloads](https://img.shields.io/github/downloads/moonlight-stream/moonlight-qt/total)](https://github.com/moonlight-stream/moonlight-qt/releases)
- [![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-qt/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
+[![Downloads](https://img.shields.io/github/downloads/moonlight-stream/moonlight-qt/total)](https://github.com/moonlight-stream/moonlight-qt/releases)
+[![Translation Status](https://hosted.weblate.org/widgets/moonlight/-/moonlight-qt/svg-badge.svg)](https://hosted.weblate.org/projects/moonlight/moonlight-qt/)
 
-## Features
- - Hardware accelerated video decoding on Windows, Mac, and Linux
- - H.264, HEVC, and AV1 codec support (AV1 requires Sunshine and a supported host GPU)
- - YUV 4:4:4 support (Sunshine only)
- - HDR streaming support
- - 7.1 surround sound audio support
- - 10-point multitouch support (Sunshine only)
- - Gamepad support with force feedback and motion controls for up to 16 players
- - Support for both pointer capture (for games) and direct mouse control (for remote desktop)
- - Support for passing system-wide keyboard shortcuts like Alt+Tab to the host
- 
-## Downloads
-- [Windows, macOS, and Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Snap (for Ubuntu-based Linux distros)](https://snapcraft.io/moonlight)
-- [Flatpak (for other Linux distros)](https://flathub.org/apps/details/com.moonlight_stream.Moonlight)
+## ฟีเจอร์หลัก
+- ถอดรหัสวิดีโอด้วยฮาร์ดแวร์ (Hardware Acceleration) บน Windows, macOS และ Linux
+- รองรับโคเดก H.264, HEVC และ AV1 (AV1 ต้องใช้ Sunshine และ GPU เครื่องโฮสต์ที่รองรับ)
+- รองรับสีแบบ YUV 4:4:4 (เฉพาะ Sunshine)
+- รองรับการสตรีม HDR
+- รองรับระบบเสียงรอบทิศทาง 7.1
+- รองรับมัลติทัชสูงสุด 10 จุด (เฉพาะ Sunshine)
+- รองรับจอยเกมพร้อมระบบสั่น (Force Feedback) และเซนเซอร์จับการเคลื่อนไหว สูงสุด 16 ผู้เล่น
+- รองรับทั้งโหมดจับเคอร์เซอร์สำหรับเล่นเกม (Pointer Capture) และควบคุมเมาส์โดยตรงสำหรับใช้งานเดสก์ท็อประยะไกล
+- รองรับการส่งคีย์ลัดระบบ เช่น `Alt+Tab` ไปยังเครื่องโฮสต์
+
+## ดาวน์โหลด
+- [Windows, macOS และ Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
+- [Snap (สำหรับ Linux ตระกูล Ubuntu)](https://snapcraft.io/moonlight)
+- [Flatpak (สำหรับ Linux ดิสโทรอื่น)](https://flathub.org/apps/details/com.moonlight_stream.Moonlight)
 - [AppImage](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Raspberry Pi 4 and 5](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Raspberry-Pi-4)
-- [Generic ARM 32-bit and 64-bit Debian packages](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-ARM%E2%80%90based-Single-Board-Computers) (not for Raspberry Pi)
-- [Experimental RISC-V Debian packages](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-RISC%E2%80%90V-Single-Board-Computers)
-- [NVIDIA Jetson and Nintendo Switch (Ubuntu L4T)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Linux4Tegra-(L4T)-Ubuntu)
+- [Raspberry Pi 4 และ 5](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Raspberry-Pi-4)
+- [แพ็กเกจ Debian สำหรับ ARM 32-bit / 64-bit ทั่วไป](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-ARM%E2%80%90based-Single-Board-Computers) (ไม่สำหรับ Raspberry Pi)
+- [แพ็กเกจ Debian สำหรับ RISC-V (ทดลอง)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-RISC%E2%80%90V-Single-Board-Computers)
+- [NVIDIA Jetson และ Nintendo Switch (Ubuntu L4T)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Linux4Tegra-(L4T)-Ubuntu)
 
 ### Nightly Builds
-- [Downloads](https://nightly.link/moonlight-stream/moonlight-qt/workflows/build/master)
+- [ดาวน์โหลด](https://nightly.link/moonlight-stream/moonlight-qt/workflows/build/master)
 
-#### Special Thanks
+### ขอบคุณเป็นพิเศษ
 
 [![Hosted By: Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square)](https://cloudsmith.com)
 
-Hosting for Moonlight's Debian and L4T package repositories is graciously provided for free by [Cloudsmith](https://cloudsmith.com).
+พื้นที่โฮสต์คลังแพ็กเกจ Debian และ L4T ของ Moonlight ได้รับการสนับสนุนฟรีจาก [Cloudsmith](https://cloudsmith.com)
 
-## Building
+---
 
-### Windows Build Requirements
-* Qt 6.11 SDK or later (earlier versions may work but are not officially supported)
-* [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) (Community edition is fine)
-* Select **MSVC** option during Qt installation. MinGW is not supported.
-* [7-Zip](https://www.7-zip.org/) (only if building installers for non-development PCs)
-* Graphics Tools (only if running debug builds)
-  * Install "Graphics Tools" in the Optional Features page of the Windows Settings app.
-  * Alternatively, run `dism /online /add-capability /capabilityname:Tools.Graphics.DirectX~~~~0.0.1.0` and reboot.
+## การ Build จากซอร์สโค้ด
 
-### macOS Build Requirements
-* Qt 6.11 SDK or later (earlier versions may work but are not officially supported)
-* Xcode 15 or later (earlier versions may work but are not officially supported)
-* [create-dmg](https://github.com/sindresorhus/create-dmg) (only if building DMGs for use on non-development Macs)
+### ความต้องการของระบบ
 
-### Linux/Unix Build Requirements
-* Qt 6 is recommended, but Qt 5.12 or later is also supported (replace `qmake6` with `qmake` when using Qt 5).
-* GCC or Clang
-* FFmpeg 4.0 or later
-* Install the required packages:
-  * Debian/Ubuntu:
-    * Base Requirements: `libegl1-mesa-dev libgl1-mesa-dev libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev`
-    * Qt 6 (Recommended): `qt6-base-dev qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick`
-    * Qt 5: `qtbase5-dev qt5-qmake qtdeclarative5-dev qtquickcontrols2-5-dev qml-module-qtquick-controls2 qml-module-qtquick-layouts qml-module-qtquick-window2 qml-module-qtquick2 qtwayland5`
-  * RedHat/Fedora (RPM Fusion repo required):
-    * Base Requirements: `openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-devel libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel`
-    * Qt 6 (Recommended): `qt6-qtsvg-devel qt6-qtdeclarative-devel`
-    * Qt 5: `qt5-qtsvg-devel qt5-qtquickcontrols2-devel`
-* Building the Vulkan renderer requires a `libplacebo-dev`/`libplacebo-devel` version of at least v7.349.0 and FFmpeg 6.1 or later.
+#### Windows
+- Qt 6.11 SDK ขึ้นไป (เลือกคอมโพเนนต์ **MSVC** เท่านั้น ไม่รองรับ MinGW)
+- [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/) (ใช้รุ่น Community ได้)
+- [7-Zip](https://www.7-zip.org/) (จำเป็นเฉพาะเมื่อสร้างตัวติดตั้งสำหรับเครื่องอื่น)
+- Graphics Tools (จำเป็นเฉพาะ Debug build)
+  - เปิดติดตั้งได้ใน Windows Settings → Optional Features
+  - หรือรัน `dism /online /add-capability /capabilityname:Tools.Graphics.DirectX~~~~0.0.1.0` แล้วรีสตาร์ท
 
-### Steam Link Build Requirements
-* [Steam Link SDK](https://github.com/ValveSoftware/steamlink-sdk) cloned on your build system
-* STEAMLINK_SDK_PATH environment variable set to the Steam Link SDK path
+#### macOS
+- Qt 6.11 SDK ขึ้นไป
+- Xcode 15 ขึ้นไป
+- [create-dmg](https://github.com/sindresorhus/create-dmg) (จำเป็นเฉพาะเมื่อสร้างไฟล์ DMG สำหรับเครื่องอื่น)
 
-**Steam Link Hardware Limitations**  
-Moonlight builds for Steam Link are subject to hardware limitations of the Steam Link device:
-* Maximum resolution: **1080p (1920x1080)**
-* Maximum framerate: **60 FPS**
-* Maximum video bitrate: **40 Mbps**
-* **HDR streaming is not supported** on the original hardware
+#### Linux / Unix
+- แนะนำ Qt 6 (รองรับ Qt 5.12 ขึ้นไปเช่นกัน โดยใช้ `qmake` แทน `qmake6`)
+- GCC หรือ Clang
+- FFmpeg 4.0 ขึ้นไป
+- แพ็กเกจที่ต้องติดตั้ง:
+  - **Debian / Ubuntu:**
+    - พื้นฐาน: `libegl1-mesa-dev libgl1-mesa-dev libopus-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libavcodec-dev libavformat-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev wayland-protocols libdrm-dev libexpat1-dev`
+    - Qt 6 (แนะนำ): `qt6-base-dev qt6-declarative-dev libqt6svg6-dev qt6-wayland qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-window qml6-module-qtquick`
+    - Qt 5: `qtbase5-dev qt5-qmake qtdeclarative5-dev qtquickcontrols2-5-dev qml-module-qtquick-controls2 qml-module-qtquick-layouts qml-module-qtquick-window2 qml-module-qtquick2 qtwayland5`
+  - **RedHat / Fedora (ต้องเปิด RPM Fusion):**
+    - พื้นฐาน: `openssl-devel SDL2-devel SDL2_ttf-devel ffmpeg-devel libva-devel libvdpau-devel opus-devel pulseaudio-libs-devel alsa-lib-devel libdrm-devel expat-devel`
+    - Qt 6 (แนะนำ): `qt6-qtsvg-devel qt6-qtdeclarative-devel`
+    - Qt 5: `qt5-qtsvg-devel qt5-qtquickcontrols2-devel`
+- หากต้องการ Build ตัวเรนเดอร์ Vulkan ต้องใช้ `libplacebo-dev` / `libplacebo-devel` เวอร์ชัน 7.349.0 ขึ้นไป และ FFmpeg 6.1 ขึ้นไป
 
-### Docker containers
-If you want to use Docker for building, look at [this repo](https://github.com/cgutman/moonlight-packaging) containing canonical containers
-for different architectures, which handle building deps and extra linking for you.
+#### Steam Link
+- โคลน [Steam Link SDK](https://github.com/ValveSoftware/steamlink-sdk) ลงในเครื่อง
+- ตั้งค่า environment variable `STEAMLINK_SDK_PATH` ชี้ไปยังโฟลเดอร์ SDK
 
-### Build Setup Steps
-1. Install the latest Qt SDK (and optionally, the Qt Creator IDE) from https://www.qt.io/download
-    * You can install Qt via Homebrew on macOS, but you will need to use `brew install qt --with-debug` to be able to create debug builds of Moonlight.
-    * You may also use your Linux distro's package manager for the Qt SDK as long as the packages are Qt 5.12 or later.
-    * This step is not required for building on Steam Link, because the Steam Link SDK includes Qt 5.14.
-2. Download submodules and dependencies
-    * Run `git submodule update --init --recursive` from within `moonlight-qt/`.
-    * On Windows and macOS, you must also run `setup-deps.ps1` (Windows) or `setup-deps.py` (macOS).
-    * Perform these steps each time you pull new changes from the Git repository.
-3. Open the project in Qt Creator or build from qmake on the command line.
-    * To build a binary for use on non-development machines, use the scripts in the `scripts` folder.
-        * For Windows builds, use `scripts\build-arch.bat` and `scripts\generate-bundle.bat`. Execute these scripts from the root of the repository within a Qt command prompt. Ensure  7-Zip binary directory is on your `%PATH%`.
-        * For macOS builds, use `scripts/generate-dmg.sh`. Execute this script from the root of the repository and ensure Qt's `bin` folder is in your `$PATH`.
-        * For Steam Link builds, run `scripts/build-steamlink-app.sh` from the root of the repository.
-    * To build from the command line for development use on macOS or Linux, run `qmake6 moonlight-qt.pro` then `make debug` or `make release`.
-        * The final binary will be placed in `app/moonlight`.
-    * To create an embedded build for a single-purpose device, use `qmake6 "CONFIG+=embedded" moonlight-qt.pro` and build normally.
-        * This build will lack windowed mode, Discord/Help links, and other features that don't make sense on an embedded device.
-        * For platforms with poor GPU performance, add `"CONFIG+=gpuslow"` to prefer direct KMSDRM rendering over GL/Vulkan renderers. Direct KMSDRM rendering can use dedicated YUV/RGB conversion and scaling hardware rather than slower GPU shaders for these operations.
+**ข้อจำกัดด้านฮาร์ดแวร์ของ Steam Link**
+- ความละเอียดสูงสุด: **1080p (1920x1080)**
+- เฟรมเรตสูงสุด: **60 FPS**
+- บิตเรตวิดีโอสูงสุด: **40 Mbps**
+- **ไม่รองรับการสตรีม HDR**
 
-## Contribute
-1. Fork us
-2. Write code
-3. Send Pull Requests
+#### Docker
+สามารถใช้คอนเทนเนอร์สำเร็จรูปพร้อม dependencies สำหรับหลายสถาปัตยกรรมได้ที่ [moonlight-packaging](https://github.com/cgutman/moonlight-packaging)
 
-Check out our [website](https://moonlight-stream.org) for project links and information.
+---
+
+### ขั้นตอนการตั้งค่าและ Build
+1. **ติดตั้ง Qt SDK** (และ Qt Creator หากต้องการ) จาก https://www.qt.io/download
+   - บน macOS ติดตั้งผ่าน Homebrew ได้ (หากต้องการ Debug build ให้ใช้ `brew install qt --with-debug`)
+   - บน Linux ติดตั้งจากตัวจัดการแพ็กเกจได้ (ต้องเป็น Qt 5.12 ขึ้นไป)
+   - Steam Link ไม่ต้องติดตั้งขั้นตอนนี้ เพราะใน SDK มี Qt 5.14 มาให้แล้ว
+2. **ดาวน์โหลด Submodule และ Dependencies** (ควรรันซ้ำทุกครั้งหลัง pull โค้ดใหม่)
+   - รัน `git submodule update --init --recursive` ในโฟลเดอร์ `moonlight-qt/`
+   - บน Windows รัน `setup-deps.ps1` / บน macOS รัน `setup-deps.py`
+3. **เปิดโปรเจกต์ใน Qt Creator หรือ Build ผ่าน Command Line**
+   - **สร้างไฟล์สำหรับแจกจ่าย (ใช้สคริปต์ในโฟลเดอร์ `scripts` จาก root ของโปรเจกต์):**
+     - Windows: รัน `scripts\build-arch.bat` และ `scripts\generate-bundle.bat` ใน Qt Command Prompt (ต้องมี 7-Zip ใน `%PATH%`)
+     - macOS: รัน `scripts/generate-dmg.sh` (ต้องมีโฟลเดอร์ `bin` ของ Qt ใน `$PATH`)
+     - Steam Link: รัน `scripts/build-steamlink-app.sh`
+   - **Build สำหรับพัฒนาบน macOS / Linux:**
+     - รัน `qmake6 moonlight-qt.pro` แล้วตามด้วย `make debug` หรือ `make release` (ไฟล์ผลลัพธ์อยู่ที่ `app/moonlight`)
+   - **Build สำหรับอุปกรณ์ Embedded:**
+     - รัน `qmake6 "CONFIG+=embedded" moonlight-qt.pro` (ตัดโหมดหน้าต่าง ลิงก์ Discord/Help และฟีเจอร์ที่ไม่จำเป็นออก)
+     - หากอุปกรณ์มี GPU ประสิทธิภาพต่ำ ให้เพิ่ม `"CONFIG+=gpuslow"` เพื่อใช้การเรนเดอร์ KMSDRM โดยตรงแทน GL/Vulkan
+
+## การมีส่วนร่วม (Contribute)
+1. Fork โปรเจกต์
+2. แก้ไขหรือเพิ่มโค้ด
+3. ส่ง Pull Request
+
+ดูข้อมูลและลิงก์ทั้งหมดเพิ่มเติมได้ที่ [เว็บไซต์หลักของ Moonlight](https://moonlight-stream.org)

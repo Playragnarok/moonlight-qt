@@ -21,7 +21,9 @@ class AutoUpdateChecker : public QObject
     Q_PROPERTY(qint64 bytesReceived READ bytesReceived NOTIFY downloadProgressChanged)
     Q_PROPERTY(qint64 bytesTotal READ bytesTotal NOTIFY downloadProgressChanged)
     Q_PROPERTY(QString currentVersion READ currentVersion CONSTANT)
+    Q_PROPERTY(QString currentTag READ currentTag CONSTANT)
     Q_PROPERTY(QString latestVersion READ latestVersion NOTIFY stateChanged)
+    Q_PROPERTY(QString latestTag READ latestTag NOTIFY stateChanged)
     Q_PROPERTY(QString releaseNotes READ releaseNotes NOTIFY stateChanged)
     Q_PROPERTY(QString releaseUrl READ releaseUrl NOTIFY stateChanged)
     Q_PROPERTY(QString downloadUrl READ downloadUrl NOTIFY stateChanged)
@@ -45,7 +47,9 @@ public:
     qint64 bytesReceived() const { return m_BytesReceived; }
     qint64 bytesTotal() const { return m_BytesTotal; }
     QString currentVersion() const { return m_CurrentVersion; }
+    QString currentTag() const { return m_CurrentTag; }
     QString latestVersion() const { return m_LatestVersion; }
+    QString latestTag() const { return m_LatestTag; }
     QString releaseNotes() const { return m_ReleaseNotes; }
     QString releaseUrl() const { return m_ReleaseUrl; }
     QString downloadUrl() const { return m_DownloadUrl; }
@@ -105,6 +109,7 @@ private:
     static QString getPlatform();
 
     QString m_CurrentVersion;
+    QString m_CurrentTag;
     QVector<int> m_CurrentVersionQuad;
     QString m_PlatformLabel;
 
@@ -130,6 +135,7 @@ private:
     qint64 m_BytesTotal = 0;
 
     QString m_LatestVersion;
+    QString m_LatestTag;
     QString m_ReleaseNotes;
     QString m_ReleaseUrl;
     QString m_DownloadUrl;

@@ -19,10 +19,19 @@
 
 namespace {
 constexpr const char* kGitHubBranch = "evo";
-constexpr const char* kGitHubReleasesApi = "https://api.github.com/repos/Playragnarok/moonlight-qt/releases?per_page=15";
+constexpr const char* kGitHubReleasesApi = "https://api.github.com/repos/Playragnarok/moonlight-qt/releases?per_page=30";
 constexpr const char* kGitHubEvoVersionUrl = "https://raw.githubusercontent.com/Playragnarok/moonlight-qt/evo/app/version.txt";
-constexpr const char* kGitHubEvoRepoUrl = "https://github.com/Playragnarok/moonlight-qt/tree/evo";
+constexpr const char* kGitHubEvoRepoUrl = "https://github.com/Playragnarok/moonlight-qt";
 constexpr const char* kGitHubReleasesPageUrl = "https://github.com/Playragnarok/moonlight-qt/releases";
+
+#if defined(Q_OS_WIN32)
+bool isWindowsPortableInstall()
+{
+    const QString appDir = QFileInfo(QCoreApplication::applicationFilePath()).absolutePath();
+    return QFile::exists(QDir(appDir).filePath(QStringLiteral("portable.dat"))) ||
+           QFile::exists(QDir::currentPath() + QStringLiteral("/portable.dat"));
+}
+#endif
 
 bool containsAnyToken(const QString& text, const QStringList& tokens)
 {
@@ -67,10 +76,11 @@ QString findEnclosingMacAppBundle(const QString& executablePath)
 AutoUpdateChecker::AutoUpdateChecker(QObject *parent) :
     QObject(parent),
     m_CurrentVersion(QStringLiteral(VERSION_STR)),
+    m_CurrentTag(QStringLiteral("v.%1").arg(m_CurrentVersion)),
     m_PlatformLabel(buildPlatformLabel()),
-    m_ReleaseUrl(QString::fromLatin1(kGitHubEvoRepoUrl))
+    m_ReleaseUrl(QString::fromLatin1(kGitHubReleasesPageUrl))
 {
-    qDebug() << "Current Moonlight version:" << m_CurrentVersion << "Platform:" << m_PlatformLabel;
+    qDebug() << "Current Moonlight version:" << m_CurrentTag << "Platform:" << m_PlatformLabel;
     parseStringToVersionQuad(m_CurrentVersion, m_CurrentVersionQuad);
     Q_ASSERT(m_CurrentVersionQuad.count() > 1);
 }
@@ -177,7 +187,7 @@ void AutoUpdateChecker::fetchReleases()
 
     m_Checking = true;
     m_ActiveRequest = RequestKind::ReleasesApi;
-    m_StatusMessage = tr("Checking GitHub (%1) for updates...").arg(QString::fromLatin1(kGitHubBranch));
+    m_StatusMessage = tr("Checking GitHub for updates...");
     emit stateChanged();
 
     QNetworkRequest request = createGitHubRequest(QUrl(QString::fromLatin1(kGitHubReleasesApi)),
@@ -376,22 +386,26 @@ int AutoUpdateChecker::scoreAssetForPlatform(const QString& lowerName) const
         return -1;
     }
 
-    // Universal MoonlightSetup-*.exe WiX bundle installs both x64 and arm64
-    const bool isSetupExe = lowerName.endsWith(QStringLiteral(".exe")) && lowerName.contains(QStringLiteral("setup"));
-    if (archConflict && !isSetupExe) {
+    // Universal Windows installer WiX bundle installs both x64 and arm64
+    const bool isInstallerExe = lowerName.endsWith(QStringLiteral(".exe")) &&
+                                containsAnyToken(lowerName, {QStringLiteral("setup"), QStringLiteral("installer")});
+    const bool isPortableZip = lowerName.endsWith(QStringLiteral(".zip")) &&
+                               containsAnyToken(lowerName, {QStringLiteral("portable"), QStringLiteral("win")});
+    const bool preferPortable = isWindowsPortableInstall();
+
+    if (archConflict && !isInstallerExe) {
         return -1;
     }
 
     int score = 0;
-    if (isSetupExe) {
+    if (isPortableZip) {
+        score += preferPortable ? 60 : 10;
+    } else if (isInstallerExe) {
         score += 45;
     } else if (lowerName.endsWith(QStringLiteral(".exe"))) {
         score += 35;
     } else if (lowerName.endsWith(QStringLiteral(".msi"))) {
         score += 30;
-    } else if (lowerName.endsWith(QStringLiteral(".zip")) &&
-               containsAnyToken(lowerName, {QStringLiteral("portable"), QStringLiteral("win")})) {
-        score += 10;
     } else {
         return -1;
     }
@@ -505,6 +519,7 @@ void AutoUpdateChecker::handleReleasesReply(QNetworkReply* reply)
 
     QVector<int> bestVersionQuad;
     QString bestVersionStr;
+    QString bestTagName;
     QString bestReleaseUrl;
     QString bestNotes;
     QJsonObject bestAsset;
@@ -545,6 +560,7 @@ void AutoUpdateChecker::handleReleasesReply(QNetworkReply* reply)
         if (isBetter) {
             bestVersionQuad = relVersionQuad;
             bestVersionStr = verStr;
+            bestTagName = tagName;
             bestReleaseUrl = relObj.value(QStringLiteral("html_url")).toString();
             bestNotes = relObj.value(QStringLiteral("body")).toString().trimmed();
             bestAsset = candidateAsset;
@@ -556,6 +572,7 @@ void AutoUpdateChecker::handleReleasesReply(QNetworkReply* reply)
         m_Checking = false;
         m_UpdateAvailable = true;
         m_LatestVersion = bestVersionStr;
+        m_LatestTag = bestTagName.isEmpty() ? QStringLiteral("v.%1").arg(m_LatestVersion) : bestTagName;
         m_ReleaseUrl = bestReleaseUrl.isEmpty() ? QString::fromLatin1(kGitHubReleasesPageUrl) : bestReleaseUrl;
         m_ReleaseNotes = bestNotes;
 
@@ -570,22 +587,22 @@ void AutoUpdateChecker::handleReleasesReply(QNetworkReply* reply)
                 m_ExpectedSha256.clear();
             }
             m_CanSelfInstall = platformSupportsSelfInstall();
-            m_StatusMessage = tr("Version %1 is ready to install for %2.").arg(m_LatestVersion, m_PlatformLabel);
+            m_StatusMessage = tr("Version %1 is ready to install for %2.").arg(m_LatestTag, m_PlatformLabel);
         } else {
             m_DownloadUrl.clear();
             m_AssetFileName.clear();
             m_AssetSize = 0;
             m_ExpectedSha256.clear();
             m_CanSelfInstall = false;
-            m_StatusMessage = tr("Version %1 is available on GitHub (no package found for %2 yet).").arg(m_LatestVersion, m_PlatformLabel);
+            m_StatusMessage = tr("Version %1 is available on GitHub (no package found for %2 yet).").arg(m_LatestTag, m_PlatformLabel);
         }
 
-        qDebug() << "GitHub update available:" << m_LatestVersion
+        qDebug() << "GitHub update available:" << m_LatestTag
                  << "asset:" << m_AssetFileName
                  << "selfInstall:" << m_CanSelfInstall;
 
         emit stateChanged();
-        emit onUpdateAvailable(m_LatestVersion, m_ReleaseUrl);
+        emit onUpdateAvailable(m_LatestTag, m_ReleaseUrl);
         emit checkFinished(true, m_StatusMessage);
         releaseNetworkAccessManagerIfIdle();
         return;
@@ -610,18 +627,19 @@ void AutoUpdateChecker::handleBranchVersionReply(QNetworkReply* reply)
             if (!branchVersionQuad.isEmpty() && compareVersion(m_CurrentVersionQuad, branchVersionQuad) < 0) {
                 m_UpdateAvailable = true;
                 m_LatestVersion = extracted;
-                m_ReleaseUrl = QString::fromLatin1(kGitHubEvoRepoUrl);
+                m_LatestTag = QStringLiteral("v.%1").arg(extracted);
+                m_ReleaseUrl = QString::fromLatin1(kGitHubReleasesPageUrl);
                 m_ReleaseNotes = tr("A newer version (%1) is available on the %2 branch. Prebuilt binaries for %3 are not yet published in GitHub Releases.")
-                                     .arg(extracted, QString::fromLatin1(kGitHubBranch), m_PlatformLabel);
+                                     .arg(m_LatestTag, QString::fromLatin1(kGitHubBranch), m_PlatformLabel);
                 m_DownloadUrl.clear();
                 m_AssetFileName.clear();
                 m_AssetSize = 0;
                 m_ExpectedSha256.clear();
                 m_CanSelfInstall = false;
-                m_StatusMessage = tr("Version %1 found on GitHub (%2).").arg(m_LatestVersion, QString::fromLatin1(kGitHubBranch));
+                m_StatusMessage = tr("Version %1 found on GitHub.").arg(m_LatestTag);
 
                 emit stateChanged();
-                emit onUpdateAvailable(m_LatestVersion, m_ReleaseUrl);
+                emit onUpdateAvailable(m_LatestTag, m_ReleaseUrl);
                 emit checkFinished(true, m_StatusMessage);
                 releaseNetworkAccessManagerIfIdle();
                 return;
@@ -629,7 +647,7 @@ void AutoUpdateChecker::handleBranchVersionReply(QNetworkReply* reply)
         }
 
         m_UpdateAvailable = false;
-        m_StatusMessage = tr("You are running the latest version (%1).").arg(m_CurrentVersion);
+        m_StatusMessage = tr("You are running the latest version (%1).").arg(m_CurrentTag);
         emit stateChanged();
         emit checkFinished(false, m_StatusMessage);
     } else {
@@ -1043,7 +1061,7 @@ exit 0
     const QString appDir = QDir::toNativeSeparators(QFileInfo(exePath).absolutePath());
     const QString nativeDownload = QDir::toNativeSeparators(downloadedFilePath);
     const QString scriptPath = QDir(m_DownloadDir).filePath(QStringLiteral("apply-update.ps1"));
-    const bool isPortable = QFile::exists(QDir(appDir).filePath(QStringLiteral("portable.dat")));
+    const bool isPortable = isWindowsPortableInstall();
 
     QFile script(scriptPath);
     if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {

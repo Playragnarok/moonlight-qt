@@ -2123,8 +2123,8 @@ Item {
                                         }
                                         Label {
                                             width: parent.width
-                                            text: qsTr("Current: v%1 • %2 • Playragnarok/moonlight-qt (evo)")
-                                                  .arg(AutoUpdateChecker.currentVersion)
+                                            text: qsTr("Current: %1 • %2 • Playragnarok/moonlight-qt")
+                                                  .arg(AutoUpdateChecker.currentTag)
                                                   .arg(AutoUpdateChecker.platformLabel)
                                             font.pixelSize: 11
                                             color: "#9CA3AF"
@@ -2189,7 +2189,7 @@ Item {
                                             }
                                             contentItem: Label {
                                                 id: openUpdateLbl
-                                                text: qsTr("Update v%1").arg(AutoUpdateChecker.latestVersion)
+                                                text: qsTr("Update %1").arg(AutoUpdateChecker.latestTag)
                                                 font.pixelSize: 12
                                                 font.bold: true
                                                 color: "#FFFFFF"
