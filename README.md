@@ -20,19 +20,6 @@
 - รองรับทั้งโหมดจับเคอร์เซอร์สำหรับเล่นเกม (Pointer Capture) และควบคุมเมาส์โดยตรงสำหรับใช้งานเดสก์ท็อประยะไกล
 - รองรับการส่งคีย์ลัดระบบ เช่น `Alt+Tab` ไปยังเครื่องโฮสต์
 
-## ดาวน์โหลด
-- [Windows, macOS และ Steam Link](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Snap (สำหรับ Linux ตระกูล Ubuntu)](https://snapcraft.io/moonlight)
-- [Flatpak (สำหรับ Linux ดิสโทรอื่น)](https://flathub.org/apps/details/com.moonlight_stream.Moonlight)
-- [AppImage](https://github.com/moonlight-stream/moonlight-qt/releases)
-- [Raspberry Pi 4 และ 5](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Raspberry-Pi-4)
-- [แพ็กเกจ Debian สำหรับ ARM 32-bit / 64-bit ทั่วไป](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-ARM%E2%80%90based-Single-Board-Computers) (ไม่สำหรับ Raspberry Pi)
-- [แพ็กเกจ Debian สำหรับ RISC-V (ทดลอง)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-RISC%E2%80%90V-Single-Board-Computers)
-- [NVIDIA Jetson และ Nintendo Switch (Ubuntu L4T)](https://github.com/moonlight-stream/moonlight-docs/wiki/Installing-Moonlight-Qt-on-Linux4Tegra-(L4T)-Ubuntu)
-
-### Nightly Builds
-- [ดาวน์โหลด](https://nightly.link/moonlight-stream/moonlight-qt/workflows/build/master)
-
 ### ขอบคุณเป็นพิเศษ
 
 [![Hosted By: Cloudsmith](https://img.shields.io/badge/OSS%20hosting%20by-cloudsmith-blue?logo=cloudsmith&style=flat-square)](https://cloudsmith.com)
